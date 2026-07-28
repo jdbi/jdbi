@@ -2,7 +2,6 @@
   "reflection": [
     {"type":{"proxy":["org.jdbi.v3.core.kotlin.Jdbi858ExtensionsTest$FooDao"]}},
     {"type":{"proxy":["org.jdbi.v3.core.kotlin.KotlinPluginTest$ThingDao"]}},
-    {"type":"org.jdbi.v3.core.kotlin.internal.TypeConversionHelper$GenericThing"},
     {"type":"org.jdbi.v3.core.mapper.PropagateNullTest"},
     {"type":"org.jdbi.v3.core.mapper.PropagateNullTest$Test21Bean","allDeclaredFields":true,"methods":[{"name":"<init>"}]},
     {"type":"org.jdbi.v3.core.mapper.PropagateNullTest$Test21Bean$NestedBean21","allDeclaredFields":true,"methods":[{"name":"<init>"}]},
@@ -24,6 +23,8 @@
     {"type":"org.jdbi.v3.core.mapper.PropagateNullTest$Test25FKBean$NestedBean25FK","allDeclaredFields":true,"methods":[{"name":"<init>"}]},
     {"type":"org.jdbi.v3.core.mapper.PropagateNullTest$Test26Bean","allDeclaredFields":true},
     {"type":"org.jdbi.v3.core.mapper.PropagateNullTest$Test26Bean$NestedBean26","allDeclaredFields":true},
-    {"type":"org.jdbi.v3.core.mapper.PropagateNullTest$Test27Bean","allDeclaredFields":true,"methods":[{"name":"<init>"}]}
+    {"type":"org.jdbi.v3.core.mapper.PropagateNullTest$Test27Bean","allDeclaredFields":true,"methods":[{"name":"<init>"}]},
+    {"type":"org.jdbi.v3.core.kotlin.internal.TypeConversionHelper","allDeclaredClasses":true},
+    {"type":"org.jdbi.v3.core.kotlin.internal.TypeConversionHelper$GenericThing","allDeclaredFields":true,"allDeclaredMethods":true,"allDeclaredConstructors":true}
   ]
 }
