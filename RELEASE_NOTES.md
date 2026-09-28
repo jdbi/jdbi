@@ -83,6 +83,12 @@
   passes each `@JsonQualifier` annotation to Moshi. A Moshi qualifier annotation that is also annotated with Jdbi's
   `@Qualifier` now selects its Moshi adapter for Java and Kotlin properties. Behavior change: an enum type with `@Json`
   and another qualifier now binds and maps as JSON, not by name or ordinal (#2824)
+- A registered column or row mapper now matches types that differ only by a wildcard whose bound has no
+  subtypes, e.g. `List<? extends String>` and `List<String>`. Kotlin `GenericType` registrations for such an element
+  type, e.g. a data class or `String`, no longer need `@JvmSuppressWildcards`. Behavior change: both spellings now
+  share one registration, and the last one registered wins. A Kotlin registration that matched no lookup before now
+  applies, in place of a built-in mapper such as the SQL array mapper. See "Registering mappers for generic types"
+  for other element types (#2751)
 
 # 3.55.0
 

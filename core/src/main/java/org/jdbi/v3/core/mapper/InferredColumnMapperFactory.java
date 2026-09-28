@@ -23,28 +23,26 @@ import static org.jdbi.v3.core.generic.GenericTypes.findGenericParameter;
 
 /**
  * A generic QualifiedColumnMapperFactory that reflectively inspects a
- * {@code ColumnMapper<T>} and maps only to columns of type
- * {@code T}, with type qualifiers equal to the qualifiers present on
- * the mapper class. The type parameter T must be accessible
+ * {@code ColumnMapper<T>} and maps to columns of type {@code T},
+ * with type qualifiers equal to the qualifiers present on the mapper
+ * class, as {@link QualifiedColumnMapperFactory#of} matches them. The type parameter T must be accessible
  * via reflection or an {@link UnsupportedOperationException}
  * will be thrown.
  */
 class InferredColumnMapperFactory implements QualifiedColumnMapperFactory {
-    private final QualifiedType<?> maps;
-    private final ColumnMapper<?> mapper;
+    private final QualifiedColumnMapperFactory delegate;
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
     InferredColumnMapperFactory(ColumnMapper<?> mapper) {
-        this.maps = QualifiedType.of(
+        QualifiedType maps = QualifiedType.of(
             findGenericParameter(mapper.getClass(), ColumnMapper.class)
                 .orElseThrow(() -> new UnsupportedOperationException("Must use a concretely typed ColumnMapper here")))
             .withAnnotations(new Qualifiers().findFor(mapper.getClass()));
-        this.mapper = mapper;
+        this.delegate = QualifiedColumnMapperFactory.of(maps, (ColumnMapper) mapper);
     }
 
     @Override
     public Optional<ColumnMapper<?>> build(QualifiedType<?> type, ConfigRegistry config) {
-        return maps.equals(type)
-                ? Optional.of(mapper)
-                : Optional.empty();
+        return delegate.build(type, config);
     }
 }
