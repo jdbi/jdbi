@@ -53,6 +53,7 @@ public class Batch extends BaseStatement<Batch> {
      * @return the number of rows affected per batch part
      * @see Statement#executeBatch()
      */
+    @SuppressWarnings("PMD.ExceptionAsFlowControl")
     public int[] execute() {
         Statement stmt;
         try (Batch ignored = this) {
@@ -60,31 +61,36 @@ public class Batch extends BaseStatement<Batch> {
                 return new int[] {};
             }
 
-            final SqlStatements stmtConfig = getConfig(SqlStatements.class);
             try {
-                stmt = createStatement();
-                getContext().addCleanable(() -> cleanupStatement(stmt));
-                stmtConfig.customize(stmt);
-            } catch (SQLException e) {
-                throw new UnableToCreateStatementException(e, getContext());
-            }
-
-            LOG.trace("Execute batch [");
-
-            try {
-                for (String part : parts) {
-                    final String sql = stmtConfig.preparedRender(part, getContext());
-                    LOG.trace(" {}", sql);
-                    stmt.addBatch(sql);
+                final SqlStatements stmtConfig = getConfig(SqlStatements.class);
+                try {
+                    stmt = createStatement();
+                    getContext().addCleanable(() -> cleanupStatement(stmt));
+                    stmtConfig.customize(stmt);
+                } catch (SQLException e) {
+                    throw new UnableToCreateStatementException(e, getContext());
                 }
-            } catch (SQLException e) {
-                throw new UnableToExecuteStatementException("Unable to configure JDBC statement", e, getContext());
-            }
 
-            try {
-                return SqlLoggerUtil.wrap(stmt::executeBatch, getContext(), stmtConfig.getSqlLogger());
-            } catch (SQLException e) {
-                throw stmtConfig.handleException(mungeBatchException(e), getContext());
+                LOG.trace("Execute batch [");
+
+                try {
+                    for (String part : parts) {
+                        final String sql = stmtConfig.preparedRender(part, getContext());
+                        LOG.trace(" {}", sql);
+                        stmt.addBatch(sql);
+                    }
+                } catch (SQLException e) {
+                    throw new UnableToExecuteStatementException("Unable to configure JDBC statement", e, getContext());
+                }
+
+                try {
+                    return SqlLoggerUtil.wrap(stmt::executeBatch, getContext(), stmtConfig.getSqlLogger());
+                } catch (SQLException e) {
+                    throw stmtConfig.handleException(mungeBatchException(e), getContext());
+                }
+            } catch (RuntimeException e) {
+                getContext().recordFailure(e);
+                throw e;
             }
         }
     }
