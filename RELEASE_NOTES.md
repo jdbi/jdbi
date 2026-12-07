@@ -13,6 +13,11 @@
   `invoke(Function)`. A subclass that overrides `invoke(Function)` no longer changes `invoke()`, a subclass that
   overrides `invoke()` now also changes the callback forms, and an `invoke()` override that calls
   `super.invoke(Function)` now recurses until the stack overflows (#3072)
+- New `HandleListener#statementLeaked` (Beta) reports each statement that is attached to a handle for cleanup and
+  is still open when the handle closes. A listener that throws makes `Handle#close()` throw a `CloseException`
+  after the handle has closed all its resources, so tests can fail on statements that the code did not close.
+- Document that a `ResultSetScanner` passed to `ResultBearing#scanResultSet` owns the statement context and must
+  close it if it reads the result set before it returns.
 
 # 3.55.0
 

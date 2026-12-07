@@ -21,6 +21,7 @@ import org.jdbi.v3.core.CloseException;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.config.Configurable;
+import org.jdbi.v3.core.internal.AttachedStatementCleanable;
 import org.jdbi.v3.meta.Beta;
 
 abstract class BaseStatement<This> implements Closeable, Configurable<This> {
@@ -76,7 +77,7 @@ abstract class BaseStatement<This> implements Closeable, Configurable<This> {
     }
 
     private static void attachToHandleForCleanup(Handle handle, StatementContext context) {
-        final Cleanable statementCleanable = context::close;
+        final Cleanable statementCleanable = new AttachedStatementCleanable(context);
         // make handle clean up this context if necessary
         handle.addCleanable(statementCleanable);
         // if context gets cleaned, remove the cleanable from the handle again.

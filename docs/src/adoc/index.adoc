@@ -1511,6 +1511,27 @@ Modifying this value only changes the setting for the current handle; it does no
 While the `attachAllStatementsForCleanup` setting affects all statements created *outside* a Jdbi callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]), *inside* these callbacks, the behavior is controlled by the `attachCallbackStatementsForCleanup` setting.
 The default value for the `attachAllStatementsForCleanup` is `false` while the default value for `attachCallbackStatementsForCleanup` is `true`.
 
+==== Reporting statements that the handle cleans up
+
+Attaching statements cleans up the statements that the code did not close, but it does this silently.
+To find these statements, register a link:{jdbidocs}/core/HandleListener.html[HandleListener^] that implements the link:{jdbidocs}/core/HandleListener.html#statementLeaked(org.jdbi.v3.core.Handle,org.jdbi.v3.core.statement.StatementContext)[statementLeaked^] method (Beta).
+When a handle closes, it calls this method for each attached statement that is still open, before it closes the statement:
+
+[source,java,indent=0]
+----
+jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+    @Override
+    public void statementLeaked(Handle handle, StatementContext context) {
+        LOG.warn("Statement was not closed: {}", context.getRawSql());
+    }
+});
+----
+
+* Only attached statements are reported. A statement that is not attached stays open when the handle closes, and the listener does not see it.
+* A listener that throws an exception does not stop the cleanup. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. Use this in tests to fail on each statement that the code did not close.
+* `Handle#clean()` closes attached statements without a report.
+* Jdbi does not record where a statement was created, because this is too expensive to do for every statement. To find it, record a stack trace in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCreated(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCreated^] and look it up in the `statementLeaked` method.
+
 == Arguments
 
 Arguments are Jdbi's representation of JDBC statement parameters (the `?` in `SELECT * FROM Foo WHERE bar = ?`).
