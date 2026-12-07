@@ -1,5 +1,10 @@
 # Unreleased
 
+- `Jdbi#withExtension`, `Jdbi#useExtension` and the methods of `Jdbi#onDemand` extensions now attach their statements
+  to the handle for cleanup as `Jdbi#withHandle` does, controlled by `SqlStatements#setAttachCallbackStatementsForCleanup`.
+  A statement that the extension code does not close is now closed with the handle. Before, these calls used
+  `attachAllStatementsForCleanup`.
+
 # 3.55.0
 
 - Bind and map types that are not public: a package-private bean class with public accessors, a non-public
