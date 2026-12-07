@@ -24,6 +24,10 @@
   `@SqlCall` method does not give access to its `Call`, so its statement stayed open until the handle closed. A read
   from `OutParameters` whose statement is closed throws an `UnableToExecuteStatementException` whose message starts
   with "The OutParameters are closed, because the statement of their Call is closed" (#3072)
+- `Jdbi#withExtension`, `Jdbi#useExtension` and the methods of `Jdbi#onDemand` extensions now attach their statements
+  to the handle for cleanup as `Jdbi#withHandle` does, controlled by `SqlStatements#setAttachCallbackStatementsForCleanup`.
+  A statement that the extension code does not close is now closed with the handle. Before, these calls used
+  `attachAllStatementsForCleanup`.
 
 # 3.55.0
 

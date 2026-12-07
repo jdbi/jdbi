@@ -19,20 +19,24 @@ import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.extension.ExtensionContext;
 import org.jdbi.v3.core.internal.MemoizingSupplier;
 import org.jdbi.v3.core.internal.OnDemandHandleSupplier;
+import org.jdbi.v3.core.statement.SqlStatements;
 
 final class LazyHandleSupplier extends AbstractHandleSupplier implements OnDemandHandleSupplier {
 
     private final Jdbi jdbi;
+    private final ConfigRegistry config;
     private final MemoizingSupplier<Handle> handleHolder = MemoizingSupplier.of(this::createHandle);
 
     LazyHandleSupplier(Jdbi jdbi) {
         this.jdbi = jdbi;
+        this.config = jdbi.getConfig().createCopy();
+        attachCallbackStatements(config);
     }
 
     @Override
     public ConfigRegistry getConfig() {
         ExtensionContext extensionContext = currentExtensionContext();
-        return extensionContext != null ? extensionContext.getConfig() : jdbi.getConfig();
+        return extensionContext != null ? extensionContext.getConfig() : config;
     }
 
     @Override
@@ -47,7 +51,14 @@ final class LazyHandleSupplier extends AbstractHandleSupplier implements OnDeman
 
     private Handle createHandle() {
         // push the current top context into the new Jdbi
-        return jdbi.open().acceptExtensionContext(currentExtensionContext());
+        Handle handle = jdbi.open();
+        attachCallbackStatements(handle.getConfig());
+        return handle.acceptExtensionContext(currentExtensionContext());
+    }
+
+    private static void attachCallbackStatements(ConfigRegistry config) {
+        SqlStatements sqlStatements = config.get(SqlStatements.class);
+        sqlStatements.setAttachAllStatementsForCleanup(sqlStatements.isAttachCallbackStatementsForCleanup());
     }
 
     @Override

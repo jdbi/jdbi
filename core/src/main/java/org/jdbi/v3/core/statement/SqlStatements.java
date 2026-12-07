@@ -331,7 +331,8 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * If true, statements created within {@link Jdbi#withHandle}, {@link Jdbi#useHandle}, {@link Jdbi#inTransaction} and {@link Jdbi#useTransaction}
+     * If true, statements created within {@link Jdbi#withHandle}, {@link Jdbi#useHandle}, {@link Jdbi#inTransaction}, {@link Jdbi#useTransaction},
+     * {@link Jdbi#withExtension}, {@link Jdbi#useExtension} and the methods of an {@link Jdbi#onDemand} extension
      * will be attached to the {@link Handle} object in the callback for cleanup.
      *
      * @return True if statements are attached to their handle within Jdbi callbacks
@@ -373,8 +374,8 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * Sets whether statements created within the {@link Jdbi#withHandle}, {@link Jdbi#useHandle}, {@link Jdbi#inTransaction} and {@link Jdbi#useTransaction}
-     * callback methods will automatically attached to the {@link Handle} object and therefore cleaned up when the callback ends. The default is true.
+     * Sets whether statements created within the {@link Jdbi#withHandle}, {@link Jdbi#useHandle}, {@link Jdbi#inTransaction}, {@link Jdbi#useTransaction},
+     * {@link Jdbi#withExtension} and {@link Jdbi#useExtension} callback methods, and within the methods of an {@link Jdbi#onDemand} extension, will automatically attached to the {@link Handle} object and therefore cleaned up when the callback ends. The default is true.
 
      * @param attachCallbackStatementsForCleanup If true, statements created within the Jdbi callbacks are attached to the handle
      *
