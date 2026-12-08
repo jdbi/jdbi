@@ -2,8 +2,12 @@
 
 - `Jdbi#withExtension`, `Jdbi#useExtension` and the methods of `Jdbi#onDemand` extensions now attach their statements
   to the handle for cleanup as `Jdbi#withHandle` does, controlled by `SqlStatements#setAttachCallbackStatementsForCleanup`.
-  A statement that the extension code does not close is now closed with the handle. Before, these calls used
-  `attachAllStatementsForCleanup`.
+  A statement that the extension code does not close is now closed with the handle. Behavior change: with
+  `attachAllStatementsForCleanup` set and `attachCallbackStatementsForCleanup` cleared, these calls no longer attach
+  their statements, the same as `Jdbi#withHandle`
+- A statement reads `attachAllStatementsForCleanup` from the configuration of its handle
+  (`Handle#isAttachAllStatementsForCleanup()`), not from the configuration of the extension method that creates it.
+  `attachToHandleForCleanup()` on a statement that is already attached does nothing
 
 # 3.55.0
 
