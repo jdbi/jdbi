@@ -305,8 +305,9 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * If true, all statements created within {@link Jdbi#withHandle}, {@link Jdbi#useHandle}, {@link Jdbi#inTransaction} and {@link Jdbi#useTransaction}
-     * are attached to the {@link Handle} object for cleanup.
+     * If true, all statements created on a {@link Handle} are attached to it for cleanup. Jdbi reads this setting from the configuration of the
+     * handle, see {@link Handle#isAttachAllStatementsForCleanup()}. In the handle of a Jdbi callback method, this setting has the value of
+     * {@link #isAttachCallbackStatementsForCleanup()}.
      *
      * @return True if statements are attached to their handle for cleanup
      *
@@ -317,7 +318,7 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * Sets whether all statements created will automatically attached to the corresponding {@link Handle} object automatically.
+     * Sets whether all statements created on a {@link Handle} are attached to it for cleanup.
      * This can be useful when mostly short-lived handles are used because closing the handle will now clean up all outstanding resources from
      * any statement. The default is false.
      *
@@ -375,7 +376,8 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
 
     /**
      * Sets whether statements created within the {@link Jdbi#withHandle}, {@link Jdbi#useHandle}, {@link Jdbi#inTransaction}, {@link Jdbi#useTransaction},
-     * {@link Jdbi#withExtension} and {@link Jdbi#useExtension} callback methods, and within the methods of an {@link Jdbi#onDemand} extension, will automatically attached to the {@link Handle} object and therefore cleaned up when the callback ends. The default is true.
+     * {@link Jdbi#withExtension} and {@link Jdbi#useExtension} callback methods, and within the methods of an {@link Jdbi#onDemand} extension, are attached to
+     * the {@link Handle} of the callback and cleaned up when that handle closes. The default is true.
 
      * @param attachCallbackStatementsForCleanup If true, statements created within the Jdbi callbacks are attached to the handle
      *
