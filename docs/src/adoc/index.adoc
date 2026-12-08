@@ -503,6 +503,13 @@ include::{exampledir}/IntroductionTest.java[tags=sqlobject-usage]
 See the <<SQL Objects, chapter on SQL objects>> for more details about the declarative API.
 The declarative API uses the <<Core API concepts, fluent API>> "under the hood" and the two styles can be mixed.
 
+==== SQL in separate files
+
+SQL Object methods can also load their SQL from `.sql` files instead of embedding it in Java annotations.
+Add `@UseClasspathSqlLocator` to the interface and leave the SQL text out of the method annotation, such as `@SqlQuery`.
+For example, `com.example.UserDao.findById()` loads the classpath resource `com/example/UserDao/findById.sql`.
+See <<sqllocator,SQL Object locators>> for a complete example and configuration options.
+
 == Core API concepts
 
 === The Jdbi class
