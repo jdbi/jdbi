@@ -46,9 +46,15 @@ public interface HandleListener {
      * {@link org.jdbi.v3.core.statement.SqlStatements#setAttachCallbackStatementsForCleanup(boolean)} applies to it, or when
      * its {@code attachToHandleForCleanup()} method is called. {@link Handle#clean()} closes attached statements without a report.
      * <br>
+     * Every attached statement that the code leaves to the handle is reported, also when the code does this on purpose, for example
+     * with a lazy result that it does not read to the end, or with the {@link org.jdbi.v3.core.statement.OutParameters} of
+     * {@link org.jdbi.v3.core.statement.Call#invoke()}.
+     * <br>
      * An exception thrown by this method does not stop the handle from closing its statements and its connection.
-     * {@link Handle#close()} throws a {@link CloseException} that holds the exception after the handle is fully closed.
-     * A listener that throws therefore turns each unclosed statement into an error, e.g. in tests.
+     * After the handle is fully closed, {@link Handle#close()} throws a {@link CloseException} that holds the exception.
+     * If closing the connection throws, {@link Handle#close()} throws that exception instead and adds the exception from this
+     * method to it as suppressed. A listener that throws thus fails on each statement that the code did not close, which suits
+     * tests of code that closes all of its statements.
      * <br>
      * Jdbi does not record where a statement was created. To find it, record a stack trace in
      * {@link org.jdbi.v3.core.statement.StatementContextListener#contextCreated(StatementContext)} and look it up here.

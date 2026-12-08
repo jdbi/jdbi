@@ -1522,13 +1522,15 @@ When a handle closes, it calls this method for each attached statement that is s
 jdbi.getConfig(Handles.class).addListener(new HandleListener() {
     @Override
     public void statementLeaked(Handle handle, StatementContext context) {
-        LOG.warn("Statement was not closed: {}", context.getRawSql());
+        LOG.warn("{} was not closed, extension method: {}", context.describeJdbiStatementType(), context.getExtensionMethod());
     }
 });
 ----
 
-* Only attached statements are reported. A statement that is not attached stays open when the handle closes, and the listener does not see it.
-* A listener that throws an exception does not stop the cleanup. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. Use this in tests to fail on each statement that the code did not close.
+* Only attached statements are reported. The handle does not clean up or report a statement that is not attached, so its context is never closed.
+* Every attached statement that the code leaves to the handle is reported, also when the code does this on purpose, for example with a lazy result that it does not read to the end (such as `stream().findAny()` in the example above), or with the `OutParameters` of `Call#invoke()`.
+* A listener that throws an exception does not stop the cleanup. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. If closing the connection fails, `close()` throws that exception instead, with the listener exception attached as suppressed. Use a throwing listener in tests of code that closes all of its statements.
+* The raw SQL of a statement can contain literal values. Take care before you log it.
 * `Handle#clean()` closes attached statements without a report.
 * Jdbi does not record where a statement was created, because this is too expensive to do for every statement. To find it, record a stack trace in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCreated(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCreated^] and look it up in the `statementLeaked` method.
 
