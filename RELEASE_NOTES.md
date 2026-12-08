@@ -1,5 +1,13 @@
 # Unreleased
 
+- Close the statement context in `Script#execute()`, `Script#executeAsSeparateStatements()`,
+  `Call#invoke(Consumer)` and `Call#invoke(Function)`, in `@SqlScript` methods, and in `@SqlCall` methods that
+  return `void` or take a `Consumer` or `Function` argument. A SqlObject statement method that fails now also
+  closes its statement. Before, these contexts stayed open until the handle closed, so their context cleanup, for
+  example the `jdbi.*` OpenTelemetry span, ran late or never. Behavior change: a `Call#invoke(Function)` or
+  `@SqlCall` function argument can no longer return the `OutParameters` or a lazy result from them, because the
+  statement is closed when the function returns. Use `Call#invoke()` for that
+
 # 3.55.0
 
 - Bind and map types that are not public: a package-private bean class with public accessors, a non-public

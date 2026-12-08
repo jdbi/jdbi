@@ -1413,9 +1413,13 @@ String result  = jdbi.withHandle(handle -> {
 // use a callback method from the Call statement
 String result  = jdbi.withHandle(handle -> {
     Call call = handle.createCall("{call some_procedure()}");
-    return call.invoke(out -> out.getString("result"));
+    Function<OutParameters, String> readResult = out -> out.getString("result");
+    return call.invoke(readResult);
 });
 ----
+
+link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Consumer)[Call#invoke(Consumer)^] and link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Call#invoke(Function)^] close the statement after the callback runs, so the callback must not keep a reference to the OutParameters or a lazy result from them.
+link:{jdbidocs}/core/statement/Call.html#invoke()[Call#invoke()^] leaves the statement open: close it yourself, or attach it to the handle.
 
 ==== Attaching statements to the handle lifecycle
 
@@ -4369,6 +4373,9 @@ db.useExtension(OrderDao.class, orderDao -> {
 ----
 
 link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] supports <<sql-call-consumer-arguments, special arguments>> for link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] processing.
+
+A method that returns `void` or takes a consumer or function argument closes the statement when it returns.
+A method that returns link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] leaves the statement open until the handle closes.
 
 ==== @SqlScript
 
