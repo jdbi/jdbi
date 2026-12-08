@@ -36,9 +36,12 @@ jobs:
             distribution: 'graalvm'
           - graalvm-version: '25.0'
             distribution: 'graalvm-community'
-          - graalvm-version: '25.2'
+          # setup-graalvm looks for an Oracle GraalVM version only among the ten
+          # newest GDS artifacts for its JDK, so an old interim release stops
+          # resolving. Keep this pin on the current interim release.
+          - graalvm-version: '25.6'
             distribution: 'graalvm'
-          - graalvm-version: '25.2'
+          - graalvm-version: '25.6'
             distribution: 'graalvm-community'
 
     steps:
@@ -105,9 +108,10 @@ jobs:
             distribution: 'graalvm'
           - graalvm-version: '25.0'
             distribution: 'graalvm-community'
-          - graalvm-version: '25.2'
+          # Same interim release as native-build.
+          - graalvm-version: '25.6'
             distribution: 'graalvm'
-          - graalvm-version: '25.2'
+          - graalvm-version: '25.6'
             distribution: 'graalvm-community'
 
     # examples/native-demo is deliberately not a reactor module: it builds standalone
