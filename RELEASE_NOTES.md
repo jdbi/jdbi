@@ -4,6 +4,13 @@
   scopes of two `Jdbi` instances are nested. Its statements then ran on a new handle outside its transaction. Each
   call to `inCoroutineContext(handle)` now also returns a new context element, so a later call does not change the
   handle of an earlier element (#3063, thanks @2748109647 !)
+- Close the statement context in `Script#execute()`, `Script#executeAsSeparateStatements()`,
+  `Call#invoke(Consumer)` and `Call#invoke(Function)`, in `@SqlScript` methods, and in `@SqlCall` methods that
+  return `void` or take a `Consumer` or `Function` argument. A SqlObject statement method that fails now also
+  closes its statement. Before, these contexts stayed open until the handle closed, so their context cleanup, for
+  example the `jdbi.*` OpenTelemetry span, ran late or never. Behavior change: a `Call#invoke(Function)` or
+  `@SqlCall` function argument can no longer return the `OutParameters` or a lazy result from them, because the
+  statement is closed when the function returns. Use `Call#invoke()` for that
 
 # 3.55.0
 

@@ -119,31 +119,12 @@ public class Call extends SqlStatement<Call> {
     }
 
     /**
-     * Invoke the callable statement.  Note that the statement will be cleaned up, so cursor-typed values may not work.
+     * Invoke the callable statement. The returned {@link OutParameters} read from the open statement, so the statement stays open
+     * until you close it or its handle closes.
      *
      * @return the output parameters resulting from the invocation.
      */
     public OutParameters invoke() {
-        return invoke(Function.identity());
-    }
-
-    /**
-     * Invoke the callable statement and process its {@link OutParameters} results.
-     */
-    public void invoke(Consumer<OutParameters> resultConsumer) {
-        invoke((Function<OutParameters, Void>) r -> {
-            resultConsumer.accept(r);
-            return null;
-        });
-    }
-
-    /**
-     * Invoke the callable statement and process its {@link OutParameters} results,
-     * returning a computed value of type {@code T}.
-     */
-    public <T> T invoke(Function<OutParameters, T> resultComputer) {
-        // it is ok to ignore the PreparedStatement returned here. internalExecute registers it to close with the context and the
-        // nullSafeCleanUp below will take care of it.
         internalExecute();
 
         final Supplier<ResultSet> resultSetSupplier = () -> {
@@ -164,7 +145,31 @@ public class Call extends SqlStatement<Call> {
             out.putValueSupplier(outparamArgument.position - 1, outparamArgument.name, supplier);
         });
 
-        return resultComputer.apply(out);
+        return out;
+    }
+
+    /**
+     * Invoke the callable statement and process its {@link OutParameters} results. Closes the statement after the consumer runs.
+     */
+    public void invoke(Consumer<OutParameters> resultConsumer) {
+        invoke((Function<OutParameters, Void>) out -> {
+            resultConsumer.accept(out);
+            return null;
+        });
+    }
+
+    /**
+     * Invoke the callable statement and process its {@link OutParameters} results,
+     * returning a computed value of type {@code T}. Closes the statement after the function runs, so the result
+     * must not read from the {@link OutParameters}, for example through a lazy result set.
+     */
+    public <T> T invoke(Function<OutParameters, T> resultComputer) {
+        final OutParameters outParameters = invoke();
+        try {
+            return resultComputer.apply(outParameters);
+        } finally {
+            close();
+        }
     }
 
     /**

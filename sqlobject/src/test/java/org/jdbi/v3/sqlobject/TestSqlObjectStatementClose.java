@@ -1,0 +1,163 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.jdbi.v3.sqlobject;
+
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+import org.jdbi.v3.core.Handle;
+import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.statement.OutParameters;
+import org.jdbi.v3.core.statement.SqlStatements;
+import org.jdbi.v3.core.statement.StatementContext;
+import org.jdbi.v3.core.statement.StatementContextListener;
+import org.jdbi.v3.sqlobject.customizer.Bind;
+import org.jdbi.v3.sqlobject.customizer.BindList;
+import org.jdbi.v3.sqlobject.customizer.OutParameter;
+import org.jdbi.v3.sqlobject.statement.SqlCall;
+import org.jdbi.v3.sqlobject.statement.SqlQuery;
+import org.jdbi.v3.sqlobject.statement.SqlScript;
+import org.jdbi.v3.testing.junit5.JdbiExtension;
+import org.jdbi.v3.testing.junit5.internal.TestingInitializers;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+import static java.sql.Types.INTEGER;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+public class TestSqlObjectStatementClose {
+
+    @RegisterExtension
+    public JdbiExtension h2Extension = JdbiExtension.h2().withInitializer(TestingInitializers.something()).withPlugin(new SqlObjectPlugin());
+
+    private final Set<StatementContext> openContexts = ConcurrentHashMap.newKeySet();
+
+    private Handle handle;
+    private Dao dao;
+
+    @BeforeEach
+    void setUp() {
+        Jdbi jdbi = h2Extension.getJdbi();
+        jdbi.getConfig(SqlStatements.class).addContextListener(new StatementContextListener() {
+            @Override
+            public void contextCreated(StatementContext statementContext) {
+                openContexts.add(statementContext);
+            }
+
+            @Override
+            public void contextCleaned(StatementContext statementContext) {
+                openContexts.remove(statementContext);
+            }
+        });
+        handle = jdbi.open();
+        handle.execute("CREATE ALIAS IF NOT EXISTS twice FOR \"" + TestSqlObjectStatementClose.class.getName() + ".twice\"");
+        dao = handle.attach(Dao.class);
+        openContexts.clear();
+    }
+
+    @AfterEach
+    void tearDown() {
+        handle.close();
+    }
+
+    @Test
+    void sqlScriptClosesContext() {
+        dao.insertTwo();
+
+        assertThat(openContexts).isEmpty();
+        assertThat(dao.count()).isEqualTo(2);
+    }
+
+    @Test
+    void voidSqlCallClosesContext() {
+        dao.callTwice(21);
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void sqlCallWithConsumerClosesContext() {
+        int[] result = new int[1];
+
+        dao.callTwice(21, out -> {
+            result[0] = out.getInt("result");
+        });
+
+        assertThat(result[0]).isEqualTo(42);
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void sqlCallWithFunctionClosesContext() {
+        assertThat(dao.callTwice(21, (Function<OutParameters, Integer>) out -> out.getInt("result"))).isEqualTo(42);
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void sqlCallReturningOutParametersKeepsContextOpen() {
+        OutParameters out = dao.callTwiceForOutParameters(21);
+
+        assertThat(out.getInt("result")).isEqualTo(42);
+        assertThat(openContexts).hasSize(1);
+        handle.close();
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void statementThatFailsBeforeExecutionClosesContext() {
+        assertThatThrownBy(() -> dao.countIds(List.of())).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    public interface Dao {
+        @SqlScript("insert into something (id, name) values (1, 'Alice')")
+        @SqlScript("insert into something (id, name) values (2, 'Bob')")
+        void insertTwo();
+
+        @SqlQuery("select count(*) from something")
+        int count();
+
+        @SqlQuery("select count(*) from something where id in (<ids>)")
+        int countIds(@BindList("ids") List<Integer> ids);
+
+        @SqlCall(":result = call twice(:value)")
+        @OutParameter(name = "result", sqlType = INTEGER)
+        void callTwice(@Bind("value") int value);
+
+        @SqlCall(":result = call twice(:value)")
+        @OutParameter(name = "result", sqlType = INTEGER)
+        void callTwice(@Bind("value") int value, Consumer<OutParameters> consumer);
+
+        @SqlCall(":result = call twice(:value)")
+        @OutParameter(name = "result", sqlType = INTEGER)
+        int callTwice(@Bind("value") int value, Function<OutParameters, Integer> function);
+
+        @SqlCall(":result = call twice(:value)")
+        @OutParameter(name = "result", sqlType = INTEGER)
+        OutParameters callTwiceForOutParameters(@Bind("value") int value);
+    }
+
+    public static int twice(int value) {
+        return value * 2;
+    }
+}

@@ -188,11 +188,20 @@ abstract class CustomizingStatementHandler<StatementType extends SqlStatement<St
                 // clean the statement when the handle closes
                 stmt.attachToHandleForCleanup();
 
-                final SqlObjectStatementConfiguration cfg = stmt.getConfig(SqlObjectStatementConfiguration.class);
-                cfg.setArgs(args);
-                configureReturner(stmt, cfg);
-                applyCustomizers(stmt, safeVarargs(args));
-                return cfg.getReturner().get();
+                try {
+                    final SqlObjectStatementConfiguration cfg = stmt.getConfig(SqlObjectStatementConfiguration.class);
+                    cfg.setArgs(args);
+                    configureReturner(stmt, cfg);
+                    applyCustomizers(stmt, safeVarargs(args));
+                    return cfg.getReturner().get();
+                } catch (Exception e) {
+                    try {
+                        stmt.close();
+                    } catch (Exception closeException) {
+                        e.addSuppressed(closeException);
+                    }
+                    throw e;
+                }
             }
 
             @Override
