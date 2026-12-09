@@ -194,7 +194,7 @@ abstract class CustomizingStatementHandler<StatementType extends SqlStatement<St
                     configureReturner(stmt, cfg);
                     applyCustomizers(stmt, safeVarargs(args));
                     return cfg.getReturner().get();
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     try {
                         stmt.close();
                     } catch (Exception closeException) {

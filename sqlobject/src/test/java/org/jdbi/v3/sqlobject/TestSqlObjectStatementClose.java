@@ -13,6 +13,10 @@
  */
 package org.jdbi.v3.sqlobject;
 
+import java.lang.annotation.Annotation;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,6 +32,10 @@ import org.jdbi.v3.core.statement.StatementContextListener;
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindList;
 import org.jdbi.v3.sqlobject.customizer.OutParameter;
+import org.jdbi.v3.sqlobject.customizer.SqlStatementCustomizer;
+import org.jdbi.v3.sqlobject.customizer.SqlStatementCustomizerFactory;
+import org.jdbi.v3.sqlobject.customizer.SqlStatementCustomizingAnnotation;
+import org.jdbi.v3.sqlobject.statement.SqlBatch;
 import org.jdbi.v3.sqlobject.statement.SqlCall;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
 import org.jdbi.v3.sqlobject.statement.SqlScript;
@@ -129,6 +137,20 @@ public class TestSqlObjectStatementClose {
         assertThat(openContexts).isEmpty();
     }
 
+    @Test
+    void statementThatFailsWithErrorClosesContext() {
+        assertThatThrownBy(() -> dao.countWithFailingCustomizer()).isInstanceOf(AssertionError.class).hasMessage("customizer failed");
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void emptySqlBatchClosesContext() {
+        assertThat(dao.insertAll(List.of(), List.of())).isEmpty();
+
+        assertThat(openContexts).isEmpty();
+    }
+
     public interface Dao {
         @SqlScript("insert into something (id, name) values (1, 'Alice')")
         @SqlScript("insert into something (id, name) values (2, 'Bob')")
@@ -139,6 +161,13 @@ public class TestSqlObjectStatementClose {
 
         @SqlQuery("select count(*) from something where id in (<ids>)")
         int countIds(@BindList("ids") List<Integer> ids);
+
+        @SqlQuery("select count(*) from something")
+        @FailingCustomizer
+        int countWithFailingCustomizer();
+
+        @SqlBatch("insert into something (id, name) values (:id, :name)")
+        int[] insertAll(@Bind("id") List<Integer> ids, @Bind("name") List<String> names);
 
         @SqlCall(":result = call twice(:value)")
         @OutParameter(name = "result", sqlType = INTEGER)
@@ -155,6 +184,19 @@ public class TestSqlObjectStatementClose {
         @SqlCall(":result = call twice(:value)")
         @OutParameter(name = "result", sqlType = INTEGER)
         OutParameters callTwiceForOutParameters(@Bind("value") int value);
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @SqlStatementCustomizingAnnotation(FailingCustomizerFactory.class)
+    @interface FailingCustomizer {}
+
+    public static class FailingCustomizerFactory implements SqlStatementCustomizerFactory {
+        @Override
+        public SqlStatementCustomizer createForMethod(Annotation annotation, Class<?> sqlObjectType, Method method) {
+            return stmt -> {
+                throw new AssertionError("customizer failed");
+            };
+        }
     }
 
     public static int twice(int value) {
