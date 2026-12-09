@@ -124,6 +124,20 @@ class TestCallbackStatementAttachment {
         assertThat(cleanedContexts).hasSize(1);
     }
 
+    @Test
+    void testAttachAgainAfterContextCleaned() {
+        try (Handle handle = jdbi.open()) {
+            Query query = handle.createQuery("SELECT 1").attachToHandleForCleanup();
+            query.mapTo(Integer.class).one();
+            cleanedContexts.clear();
+
+            query.attachToHandleForCleanup();
+            query.mapTo(Integer.class).iterator();
+        }
+
+        assertThat(cleanedContexts).as("statement closed with the handle").hasSize(1);
+    }
+
     private void assertCleanedWithHandle(boolean attachAll, boolean attachCallback, Supplier<StatementContext> leakingCall) {
         SqlStatements sqlStatements = jdbi.getConfig(SqlStatements.class);
         sqlStatements.setAttachAllStatementsForCleanup(attachAll);
