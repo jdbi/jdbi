@@ -132,11 +132,13 @@ public class Handle implements Closeable, Configurable<Handle> {
     }
 
     /**
-     * Returns whether statements created on this handle are attached to it for cleanup. The value is
-     * {@link SqlStatements#isAttachAllStatementsForCleanup()} in the configuration of the handle itself. A configuration that
-     * an extension customizes does not change it.
+     * Returns whether statements created on this handle are attached to it for cleanup by default. The value is
+     * {@link SqlStatements#isAttachAllStatementsForCleanup()} in the configuration of the handle itself, not in the configuration
+     * of an extension method. A statement uses this value if its own configuration inherits the value unchanged from the
+     * {@link Jdbi} configuration, for example in a method of an {@link Jdbi#onDemand on-demand} extension. A value that an extension method
+     * or a configuration customizer sets applies to its statements instead.
      *
-     * @return true if statements created on this handle are attached to it for cleanup
+     * @return true if statements created on this handle are attached to it for cleanup by default
      *
      * @since 3.56.0
      */

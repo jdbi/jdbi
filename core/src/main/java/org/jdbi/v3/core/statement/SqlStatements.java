@@ -57,6 +57,8 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     private Integer queryTimeout;
     private volatile boolean allowUnusedBindings;
     private volatile boolean attachAllStatementsForCleanup;
+    // a new object for each change of attachAllStatementsForCleanup, shared by copies, to tell an inherited value from a value set later
+    private volatile Object attachAllStatementsForCleanupToken;
     private volatile boolean attachCallbackStatementsForCleanup = true;
     private volatile boolean scriptStatementsNeedSemicolon = true;
     private volatile BindListStyle bindListStyle = BindListStyle.PLAIN;
@@ -91,6 +93,7 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
         this.queryTimeout = that.queryTimeout;
         this.allowUnusedBindings = that.allowUnusedBindings;
         this.attachAllStatementsForCleanup = that.attachAllStatementsForCleanup;
+        this.attachAllStatementsForCleanupToken = that.attachAllStatementsForCleanupToken;
         this.attachCallbackStatementsForCleanup = that.attachCallbackStatementsForCleanup;
         this.scriptStatementsNeedSemicolon = that.scriptStatementsNeedSemicolon;
         this.bindListStyle = that.bindListStyle;
@@ -305,8 +308,9 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * If true, all statements created on a {@link Handle} are attached to it for cleanup. Jdbi reads this setting from the configuration of the
-     * handle, see {@link Handle#isAttachAllStatementsForCleanup()}. In the handle of a Jdbi callback method, this setting has the value of
+     * If true, all statements created on a {@link Handle} are attached to it for cleanup. A statement reads this setting from its own configuration.
+     * If that configuration inherits the value unchanged from the {@link Jdbi} configuration, the statement uses the value of its handle instead, see
+     * {@link Handle#isAttachAllStatementsForCleanup()}. In the handle of a Jdbi callback method, this setting has the value of
      * {@link #isAttachCallbackStatementsForCleanup()}.
      *
      * @return True if statements are attached to their handle for cleanup
@@ -329,6 +333,17 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     @Beta
     public void setAttachAllStatementsForCleanup(boolean attachAllStatementsForCleanup) {
         this.attachAllStatementsForCleanup = attachAllStatementsForCleanup;
+        this.attachAllStatementsForCleanupToken = new Object();
+    }
+
+    // The methods of an on-demand or withExtension extension derive their configuration from the Jdbi configuration before their handle
+    // opens, so only the handle has the callback value. A value set after the Jdbi configuration, for example in an extension method, wins.
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    boolean isAttachAllStatementsForCleanup(Handle handle) {
+        if (attachAllStatementsForCleanupToken == handle.getJdbi().getConfig(SqlStatements.class).attachAllStatementsForCleanupToken) {
+            return handle.isAttachAllStatementsForCleanup();
+        }
+        return attachAllStatementsForCleanup;
     }
 
     /**

@@ -37,7 +37,7 @@ abstract class BaseStatement<This> implements Closeable, Configurable<This> {
         final ConfigRegistry config = handle.getConfig().createCopy();
         this.ctx = StatementContext.create(config, handle.getExtensionMethod(), getClass());
 
-        if (handle.isAttachAllStatementsForCleanup()) {
+        if (config.get(SqlStatements.class).isAttachAllStatementsForCleanup(handle)) {
             attachToHandle();
         }
     }
