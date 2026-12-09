@@ -1527,9 +1527,9 @@ jdbi.getConfig(Handles.class).addListener(new HandleListener() {
 });
 ----
 
-* Only attached statements are reported. The handle does not clean up or report a statement that is not attached, so its context is never closed.
+* Handle close cleans up and reports attached statements only. If the code does not close a statement that is not attached, its context stays open.
 * Every attached statement that the code leaves to the handle is reported, also when the code does this on purpose, for example with a lazy result that it does not read to the end (such as `stream().findAny()` in the example above), or with the `OutParameters` of `Call#invoke()`.
-* A listener that throws an exception does not stop the cleanup. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. If closing the connection fails, `close()` throws that exception instead, with the listener exception attached as suppressed. Use a throwing listener in tests of code that closes all of its statements.
+* A listener that throws an exception does not stop the cleanup. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. If closing the connection fails, or if the handle still has an open transaction (see the `forceEndTransactions` setting of link:{jdbidocs}/core/Handles.html[Handles^]), `close()` throws that `CloseException` or `TransactionException` instead, with the listener exception attached as suppressed. Use a throwing listener in tests of code that closes all of its statements.
 * The raw SQL of a statement can contain literal values. Take care before you log it.
 * `Handle#clean()` closes attached statements without a report.
 * Jdbi does not record where a statement was created, because this is too expensive to do for every statement. To find it, record a stack trace in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCreated(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCreated^] and look it up in the `statementLeaked` method.

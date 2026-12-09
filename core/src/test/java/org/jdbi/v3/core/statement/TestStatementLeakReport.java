@@ -27,6 +27,7 @@ import org.jdbi.v3.core.Handles;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.junit5.H2DatabaseExtension;
 import org.jdbi.v3.core.result.ResultIterator;
+import org.jdbi.v3.core.transaction.TransactionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -220,6 +221,27 @@ public class TestStatementLeakReport {
         assertThat(handle.isClean()).isTrue();
         assertThat(handle.getConnection().isClosed()).isTrue();
         assertThat(closedHandles).containsExactly(handle);
+    }
+
+    @Test
+    void testStrictListenerWithOpenTransaction() throws SQLException {
+        jdbi.getConfig(Handles.class).addListener(new StrictListener());
+
+        Handle handle = jdbi.open();
+        handle.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(true);
+        handle.begin();
+        handle.createQuery(SELECT_A).mapTo(String.class).iterator();
+
+        assertThatThrownBy(handle::close)
+            .isInstanceOf(TransactionException.class)
+            .satisfies(e -> assertThat(e.getSuppressed())
+                .singleElement()
+                .isInstanceOf(IllegalStateException.class)
+                .hasFieldOrPropertyWithValue("message", "leaked " + SELECT_A));
+
+        assertThat(events).containsExactly("cleaned " + SELECT_A);
+        assertThat(handle.isClosed()).isTrue();
+        assertThat(handle.getConnection().isClosed()).isTrue();
     }
 
     @Test
