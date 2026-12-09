@@ -119,8 +119,9 @@ public class Call extends SqlStatement<Call> {
     }
 
     /**
-     * Invoke the callable statement. The returned {@link OutParameters} read from the open statement, so the statement stays open
-     * until you close it or its handle closes.
+     * Invoke the callable statement. The returned {@link OutParameters} read from the open statement, so the statement stays open.
+     * Close the call when you are done with the {@link OutParameters}, or {@link #attachToHandleForCleanup() attach it to the handle}
+     * to close it when the handle closes.
      *
      * @return the output parameters resulting from the invocation.
      */
@@ -164,11 +165,8 @@ public class Call extends SqlStatement<Call> {
      * must not read from the {@link OutParameters}, for example through a lazy result set.
      */
     public <T> T invoke(Function<OutParameters, T> resultComputer) {
-        final OutParameters outParameters = invoke();
-        try {
-            return resultComputer.apply(outParameters);
-        } finally {
-            close();
+        try (Call ignored = this) {
+            return resultComputer.apply(invoke());
         }
     }
 

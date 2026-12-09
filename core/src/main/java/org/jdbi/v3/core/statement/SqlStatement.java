@@ -1801,12 +1801,12 @@ public abstract class SqlStatement<This extends SqlStatement<This>> extends Base
         final OptionalEvent evt = JfrSupport.newStatementEvent();
         evt.begin();
 
-        beforeTemplating();
-
-        ParsedSql parsedSql = parseSql();
-
         final SqlStatements stmtConfig = getConfig(SqlStatements.class);
         try {
+            beforeTemplating();
+
+            final ParsedSql parsedSql = parseSql();
+
             try {
                 stmt = createStatement(parsedSql.getSql());
                 // The statement builder might (or might not) clean up the statement when called. E.g. the
