@@ -52,8 +52,9 @@ public interface HandleListener {
      * <br>
      * An exception thrown by this method does not stop the handle from closing its statements and its connection.
      * After the handle is fully closed, {@link Handle#close()} throws a {@link CloseException} that holds the exception.
-     * If closing the connection throws, {@link Handle#close()} throws that exception instead and adds the exception from this
-     * method to it as suppressed. A listener that throws thus fails on each statement that the code did not close, which suits
+     * If closing the connection throws, or if the handle has an open transaction (see
+     * {@link Handles#setForceEndTransactions(boolean)}), {@link Handle#close()} throws that {@link CloseException} or
+     * {@link org.jdbi.v3.core.transaction.TransactionException} instead and adds the exception from this method to it as suppressed. A listener that throws thus fails on each statement that the code did not close, which suits
      * tests of code that closes all of its statements.
      * <br>
      * Jdbi does not record where a statement was created. To find it, record a stack trace in
