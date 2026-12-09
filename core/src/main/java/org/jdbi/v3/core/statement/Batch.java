@@ -54,13 +54,12 @@ public class Batch extends BaseStatement<Batch> {
      * @see Statement#executeBatch()
      */
     public int[] execute() {
-        // short circuit empty batch
-        if (parts.isEmpty()) {
-            return new int[] {};
-        }
-
         Statement stmt;
         try (Batch ignored = this) {
+            if (parts.isEmpty()) {
+                return new int[] {};
+            }
+
             final SqlStatements stmtConfig = getConfig(SqlStatements.class);
             try {
                 stmt = createStatement();

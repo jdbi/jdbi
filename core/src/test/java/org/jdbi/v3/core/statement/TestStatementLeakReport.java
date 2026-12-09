@@ -115,6 +115,16 @@ public class TestStatementLeakReport {
     }
 
     @Test
+    void testEmptyBatchIsNotReported() {
+        jdbi.getConfig(Handles.class).addListener(new StrictListener());
+
+        int[] counts = jdbi.withHandle(handle -> handle.createBatch().execute());
+
+        assertThat(counts).isEmpty();
+        assertThat(events).singleElement().asString().startsWith("cleaned");
+    }
+
+    @Test
     void testCleanDoesNotReport() {
         jdbi.getConfig(Handles.class).addListener(new RecordingListener());
 
