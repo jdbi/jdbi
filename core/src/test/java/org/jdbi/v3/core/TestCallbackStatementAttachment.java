@@ -109,8 +109,8 @@ class TestCallbackStatementAttachment {
     void testPluginSettingOnHandleAppliesToOnDemand() {
         clearCallbackAttachInPlugin = true;
 
-        assertCleanedWithHandle(false, false, () -> jdbi.withHandle(LeakerImpl::leak));
-        assertCleanedWithHandle(false, false, () -> jdbi.onDemand(Leaker.class).leak());
+        assertCleanedWithHandle(false, true, () -> jdbi.withHandle(LeakerImpl::leak));
+        assertCleanedWithHandle(false, true, () -> jdbi.onDemand(Leaker.class).leak());
     }
 
     @Test
