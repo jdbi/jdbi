@@ -279,7 +279,10 @@ public class SqlBatchHandler extends CustomizingStatementHandler<PreparedBatch> 
                     result = new BatchChunkIterator();
                 } else {
                     // only created to get access to the context.
-                    PreparedBatch dummy = handle.prepareBatch(sql);
+                    final StatementContext dummyContext;
+                    try (PreparedBatch dummy = handle.prepareBatch(sql)) {
+                        dummyContext = dummy.getContext();
+                    }
                     result = new ResultIterator<>() {
                         @Override
                         public void close() {
@@ -288,7 +291,7 @@ public class SqlBatchHandler extends CustomizingStatementHandler<PreparedBatch> 
 
                         @Override
                         public StatementContext getContext() {
-                            return dummy.getContext();
+                            return dummyContext;
                         }
 
                         @Override
