@@ -13,12 +13,14 @@
  */
 package org.jdbi.v3.core.statement;
 
+import java.sql.SQLException;
 import java.sql.Types;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import org.jdbi.v3.core.CloseException;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.junit5.H2DatabaseExtension;
@@ -29,11 +31,16 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 public class TestCallAndScriptClose {
 
     private static final String INSERT_SCRIPT = "INSERT INTO users (id, name) VALUES (3, 'Charlie');"
         + "UPDATE users SET name = 'Bobby Tables' WHERE id = 2;";
+
+    private static final TemplateEngine FAILING_TEMPLATE_ENGINE = (template, ctx) -> {
+        throw new IllegalStateException("template failed");
+    };
 
     @RegisterExtension
     public H2DatabaseExtension h2Extension = H2DatabaseExtension.instance()
@@ -94,6 +101,33 @@ public class TestCallAndScriptClose {
     }
 
     @Test
+    void scriptTemplateErrorClosesContext() {
+        assertThatThrownBy(() -> handle.createScript(INSERT_SCRIPT).setTemplateEngine(FAILING_TEMPLATE_ENGINE).execute())
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("template failed");
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void failedScriptKeepsFailureWhenCloseFails() {
+        Script script = handle.createScript("INSERT INTO no_such_table (id) VALUES (1);");
+        addFailingCleanable(script);
+
+        assertFailureWithSuppressedCloseException(script::execute, StatementException.class);
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void failedSeparateStatementsScriptKeepsFailureWhenCloseFails() {
+        Script script = handle.createScript("INSERT INTO no_such_table (id) VALUES (1);");
+        addFailingCleanable(script);
+
+        assertFailureWithSuppressedCloseException(script::executeAsSeparateStatements, StatementException.class);
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
     void callInvokeWithConsumerClosesContext() {
         int[] result = new int[1];
 
@@ -140,6 +174,41 @@ public class TestCallAndScriptClose {
     }
 
     @Test
+    void callInvokeWithFailingFunctionKeepsFailureWhenCloseFails() {
+        Call call = createTwiceCall(handle, 21);
+        addFailingCleanable(call);
+        Function<OutParameters, Integer> failingFunction = out -> {
+            throw new IllegalStateException("function failed");
+        };
+
+        assertFailureWithSuppressedCloseException(() -> call.invoke(failingFunction), IllegalStateException.class);
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void callInvokeTemplateErrorClosesContext() {
+        Call call = createTwiceCall(handle, 21).setTemplateEngine(FAILING_TEMPLATE_ENGINE);
+
+        assertThatThrownBy(call::invoke)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("template failed");
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void callInvokeWithFunctionTemplateErrorClosesContext() {
+        Call call = createTwiceCall(handle, 21).setTemplateEngine(FAILING_TEMPLATE_ENGINE);
+        Function<OutParameters, Integer> readResult = out -> out.getInt("result");
+
+        assertThatThrownBy(() -> call.invoke(readResult))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("template failed");
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
     void callInvokeKeepsContextOpenForOutParameters() {
         int result = jdbi.withHandle(h -> {
             OutParameters out = createTwiceCall(h, 21).invoke();
@@ -149,6 +218,22 @@ public class TestCallAndScriptClose {
 
         assertThat(result).isEqualTo(42);
         assertThat(openContexts).isEmpty();
+    }
+
+    private static void addFailingCleanable(SqlStatement<?> statement) {
+        statement.getContext().addCleanable(() -> {
+            throw new SQLException("close failed");
+        });
+    }
+
+    private static void assertFailureWithSuppressedCloseException(Runnable action, Class<? extends Throwable> failureType) {
+        Throwable failure = catchThrowable(action::run);
+
+        assertThat(failure).isInstanceOf(failureType);
+        assertThat(failure.getSuppressed())
+            .singleElement()
+            .isInstanceOf(CloseException.class)
+            .satisfies(closeException -> assertThat(closeException).rootCause().hasMessage("close failed"));
     }
 
     private static Call createTwiceCall(Handle h, int value) {
