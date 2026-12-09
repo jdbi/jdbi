@@ -5,8 +5,9 @@
   A statement that the extension code does not close is now closed with the handle. Behavior change: with
   `attachAllStatementsForCleanup` set and `attachCallbackStatementsForCleanup` cleared, these calls no longer attach
   their statements, the same as `Jdbi#withHandle`
-- A statement reads `attachAllStatementsForCleanup` from the configuration of its handle
-  (`Handle#isAttachAllStatementsForCleanup()`), not from the configuration of the extension method that creates it.
+- A statement whose configuration inherits `attachAllStatementsForCleanup` from the `Jdbi` configuration uses the
+  value of its handle (`Handle#isAttachAllStatementsForCleanup()`), as in the methods of `Jdbi#onDemand` extensions.
+  A value that an extension method or a configuration customizer sets still applies to its statements.
   `attachToHandleForCleanup()` on a statement that is already attached does nothing
 
 # 3.55.0
