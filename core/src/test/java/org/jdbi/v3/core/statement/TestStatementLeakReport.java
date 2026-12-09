@@ -14,8 +14,11 @@
 package org.jdbi.v3.core.statement;
 
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.jdbi.v3.core.CloseException;
 import org.jdbi.v3.core.Handle;
@@ -35,6 +38,9 @@ public class TestStatementLeakReport {
 
     private static final String SELECT_A = "SELECT name FROM users WHERE id = 1";
     private static final String SELECT_B = "SELECT name FROM users WHERE id = 2";
+    private static final String UPDATE_A = "UPDATE users SET name = 'Alicia' WHERE id = 1";
+    private static final String UPDATE_B = "UPDATE users SET name = 'Bobby' WHERE id = 2";
+    private static final String CALL_TWICE = ":result = call twice(:value)";
 
     @RegisterExtension
     public H2DatabaseExtension h2Extension = H2DatabaseExtension.instance()
@@ -47,6 +53,7 @@ public class TestStatementLeakReport {
     @BeforeEach
     void setUp() {
         jdbi = h2Extension.getJdbi();
+        jdbi.useHandle(handle -> handle.execute("CREATE ALIAS twice FOR \"" + TestStatementLeakReport.class.getName() + ".twice\""));
         jdbi.getConfig(SqlStatements.class).addContextListener(new StatementContextListener() {
             @Override
             public void contextCleaned(StatementContext statementContext) {
@@ -112,6 +119,45 @@ public class TestStatementLeakReport {
         jdbi.useHandle(handle -> handle.createQuery(SELECT_A).attachToHandleForCleanup().mapTo(String.class).iterator());
 
         assertThat(events).containsExactly("leaked " + SELECT_A, "cleaned " + SELECT_A);
+    }
+
+    @Test
+    void testScriptIsNotReported() {
+        jdbi.getConfig(Handles.class).addListener(new StrictListener());
+
+        List<String> names = jdbi.withHandle(handle -> {
+            handle.createScript(UPDATE_A).execute();
+            handle.createScript(UPDATE_B).executeAsSeparateStatements();
+            return handle.createQuery("SELECT name FROM users ORDER BY id").mapTo(String.class).list();
+        });
+
+        assertThat(names).containsExactly("Alicia", "Bobby");
+    }
+
+    @Test
+    void testCallInvokeWithCallbackIsNotReported() {
+        jdbi.getConfig(Handles.class).addListener(new StrictListener());
+        List<Integer> results = new CopyOnWriteArrayList<>();
+        Consumer<OutParameters> addResult = out -> results.add(out.getInt("result"));
+        Function<OutParameters, Integer> readResult = out -> out.getInt("result");
+
+        jdbi.useHandle(handle -> {
+            createTwiceCall(handle, 21).invoke(addResult);
+            results.add(createTwiceCall(handle, 4).invoke(readResult));
+        });
+
+        assertThat(results).containsExactly(42, 8);
+        assertThat(events).containsExactly("cleaned " + CALL_TWICE, "cleaned " + CALL_TWICE);
+    }
+
+    @Test
+    void testCallInvokeOutParametersAreReported() {
+        jdbi.getConfig(Handles.class).addListener(new RecordingListener());
+
+        int result = jdbi.withHandle(handle -> createTwiceCall(handle, 21).invoke().getInt("result"));
+
+        assertThat(result).isEqualTo(42);
+        assertThat(events).containsExactly("leaked " + CALL_TWICE, "cleaned " + CALL_TWICE);
     }
 
     @Test
@@ -192,6 +238,16 @@ public class TestStatementLeakReport {
             });
 
         assertThat(events).containsExactlyInAnyOrder("cleaned " + SELECT_A, "cleaned " + SELECT_B);
+    }
+
+    private static Call createTwiceCall(Handle handle, int value) {
+        return handle.createCall(CALL_TWICE)
+            .bind("value", value)
+            .registerOutParameter("result", Types.INTEGER);
+    }
+
+    public static int twice(int value) {
+        return value * 2;
     }
 
     private class RecordingListener implements HandleListener {
