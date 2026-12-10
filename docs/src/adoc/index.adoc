@@ -1507,6 +1507,7 @@ Modifying this value only changes the setting for the current handle; it does no
 
 [NOTE]
 While the `attachAllStatementsForCleanup` setting affects all statements created *outside* a Jdbi callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^] and link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension methods), *inside* these callbacks, the behavior is controlled by the `attachCallbackStatementsForCleanup` setting.
+A value of `attachAllStatementsForCleanup` that an extension method or a configuration customizer sets, or that the callback sets on its handle, takes precedence.
 The default value for the `attachAllStatementsForCleanup` is `false` while the default value for `attachCallbackStatementsForCleanup` is `true`.
 
 == Arguments

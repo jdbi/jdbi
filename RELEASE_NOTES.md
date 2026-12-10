@@ -4,11 +4,15 @@
   to the handle for cleanup as `Jdbi#withHandle` does, controlled by `SqlStatements#setAttachCallbackStatementsForCleanup`.
   A statement that the extension code does not close is now closed with the handle. Behavior change: with
   `attachAllStatementsForCleanup` set and `attachCallbackStatementsForCleanup` cleared, these calls no longer attach
-  their statements, the same as `Jdbi#withHandle`
+  statements that extension code creates through the handle, the same as `Jdbi#withHandle`. SqlObject `@Sql*`
+  method statements still attach. A plugin whose `customizeHandle` sets `attachAllStatementsForCleanup` on the
+  handle no longer controls these calls, because the callback value replaces it, as in `Jdbi#withHandle` (#3070)
 - A statement whose configuration inherits `attachAllStatementsForCleanup` from the `Jdbi` configuration uses the
-  value of its handle (`Handle#isAttachAllStatementsForCleanup()`), as in the methods of `Jdbi#onDemand` extensions.
-  A value that an extension method or a configuration customizer sets still applies to its statements.
-  `attachToHandleForCleanup()` on a statement that is already attached does nothing
+  value of its handle (`Handle#isAttachAllStatementsForCleanup()`), for example in the methods of `Jdbi#onDemand`
+  extensions. A value that an extension method or a configuration customizer sets still applies to its statements.
+  `attachToHandleForCleanup()` on a statement that is already attached does nothing. This fixes a SqlObject
+  statement in a Jdbi callback that was attached twice, so a `StatementContextListener#contextCleaned` listener ran
+  twice for it (#3070)
 
 # 3.55.0
 
