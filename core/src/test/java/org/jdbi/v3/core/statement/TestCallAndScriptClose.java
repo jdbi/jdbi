@@ -128,6 +128,28 @@ public class TestCallAndScriptClose {
     }
 
     @Test
+    void failedBatchKeepsFailureWhenCloseFails() {
+        Batch batch = handle.createBatch().add("INSERT INTO no_such_table (id) VALUES (1)");
+        addFailingCleanable(batch);
+
+        assertFailureWithSuppressedCloseException(batch::execute, StatementException.class);
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void preparedBatchTemplateErrorClosesContext() {
+        PreparedBatch batch = handle.prepareBatch("INSERT INTO users (id, name) VALUES (:id, :name)")
+            .setTemplateEngine(FAILING_TEMPLATE_ENGINE)
+            .add(3, "Charlie");
+
+        assertThatThrownBy(() -> batch.executePreparedBatch("id").mapTo(Integer.class).list())
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("template failed");
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
     void callInvokeWithConsumerClosesContext() {
         int[] result = new int[1];
 
@@ -220,7 +242,7 @@ public class TestCallAndScriptClose {
         assertThat(openContexts).isEmpty();
     }
 
-    private static void addFailingCleanable(SqlStatement<?> statement) {
+    private static void addFailingCleanable(BaseStatement<?> statement) {
         statement.getContext().addCleanable(() -> {
             throw new SQLException("close failed");
         });
