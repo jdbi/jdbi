@@ -60,7 +60,7 @@ public class Batch extends BaseStatement<Batch> {
         }
 
         Statement stmt;
-        try {
+        try (Batch ignored = this) {
             final SqlStatements stmtConfig = getConfig(SqlStatements.class);
             try {
                 stmt = createStatement();
@@ -87,8 +87,6 @@ public class Batch extends BaseStatement<Batch> {
             } catch (SQLException e) {
                 throw stmtConfig.handleException(mungeBatchException(e), getContext());
             }
-        } finally {
-            close();
         }
     }
 

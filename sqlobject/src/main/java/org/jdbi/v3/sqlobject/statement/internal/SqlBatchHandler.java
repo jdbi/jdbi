@@ -212,12 +212,16 @@ public class SqlBatchHandler extends CustomizingStatementHandler<PreparedBatch> 
                         for (int i = 0; i < chunkSize && batchArgs.hasNext(); i++) {
                             currArgs.add(batchArgs.next());
                         }
-                        Supplier<PreparedBatch> preparedBatchSupplier = () -> createPreparedBatch(handle, sql, currArgs);
-                        return executeBatch(handle, preparedBatchSupplier);
+                        final PreparedBatch batch = handle.prepareBatch(sql);
+                        try {
+                            return executeBatch(handle, () -> addChunk(batch, currArgs));
+                        } catch (Throwable e) {
+                            closeAfterFailure(batch, e);
+                            throw e;
+                        }
                     }
 
-                    private PreparedBatch createPreparedBatch(Handle handle, String sql, List<Object[]> currArgs) {
-                        PreparedBatch batch = handle.prepareBatch(sql);
+                    private PreparedBatch addChunk(PreparedBatch batch, List<Object[]> currArgs) {
                         for (Object[] currArg : currArgs) {
                             applyCustomizers(batch, currArg);
                             batch.add();
@@ -279,7 +283,10 @@ public class SqlBatchHandler extends CustomizingStatementHandler<PreparedBatch> 
                     result = new BatchChunkIterator();
                 } else {
                     // only created to get access to the context.
-                    PreparedBatch dummy = handle.prepareBatch(sql);
+                    final StatementContext dummyContext;
+                    try (PreparedBatch dummy = handle.prepareBatch(sql)) {
+                        dummyContext = dummy.getContext();
+                    }
                     result = new ResultIterator<>() {
                         @Override
                         public void close() {
@@ -288,7 +295,7 @@ public class SqlBatchHandler extends CustomizingStatementHandler<PreparedBatch> 
 
                         @Override
                         public StatementContext getContext() {
-                            return dummy.getContext();
+                            return dummyContext;
                         }
 
                         @Override
@@ -359,7 +366,7 @@ public class SqlBatchHandler extends CustomizingStatementHandler<PreparedBatch> 
 
     private ResultIterator<?> executeBatch(final Handle handle, final Supplier<PreparedBatch> preparedBatchSupplier) {
         if (!handle.isInTransaction() && sqlBatch.transactional()) {
-            // it is safe to use same prepared preparedBatchSupplier as the inTransaction passes in the same
+            // the batch can be created outside the transaction because inTransaction passes in the same
             // Handle instance.
             return handle.inTransaction(c -> batchIntermediate.apply(preparedBatchSupplier.get()));
         } else {
