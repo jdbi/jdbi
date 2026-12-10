@@ -1413,8 +1413,7 @@ String result  = jdbi.withHandle(handle -> {
 // use a callback method from the Call statement
 String result  = jdbi.withHandle(handle -> {
     Call call = handle.createCall("{call some_procedure()}");
-    Function<OutParameters, String> readResult = out -> out.getString("result");
-    return call.invoke(readResult);
+    return call.invoke((OutParameters out) -> out.getString("result"));
 });
 ----
 
