@@ -52,9 +52,8 @@ public class Script extends SqlStatement<Script> {
      * @return an array of ints which are the results of each statement in the script
      */
     public int[] execute() {
-        final List<String> statements = getStatements();
-        try (Batch b = getHandle().createBatch()) {
-            statements.forEach(b::add);
+        try (Script ignored = this; Batch b = getHandle().createBatch()) {
+            getStatements().forEach(b::add);
             return b.execute();
         }
     }
@@ -63,8 +62,10 @@ public class Script extends SqlStatement<Script> {
      * Execute this script as a set of separate statements
      */
     public void executeAsSeparateStatements() {
-        for (String s : getStatements()) {
-            getHandle().execute(s);
+        try (Script ignored = this) {
+            for (String s : getStatements()) {
+                getHandle().execute(s);
+            }
         }
     }
 

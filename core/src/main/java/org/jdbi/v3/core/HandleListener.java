@@ -13,6 +13,9 @@
  */
 package org.jdbi.v3.core;
 
+import org.jdbi.v3.core.statement.StatementContext;
+import org.jdbi.v3.meta.Beta;
+
 /**
  * Allows listening to events on the {@link Handle} lifecycle.
  * <br>
@@ -34,4 +37,38 @@ public interface HandleListener {
      * @param handle The {@link Handle} object.
      */
     default void handleClosed(Handle handle) {}
+
+    /**
+     * A statement was still open when its handle closed. The handle closes the statement context after this method returns.
+     * <br>
+     * Only statements that are attached to the handle for cleanup are reported. A statement is attached when
+     * {@link org.jdbi.v3.core.statement.SqlStatements#setAttachAllStatementsForCleanup(boolean)} or
+     * {@link org.jdbi.v3.core.statement.SqlStatements#setAttachCallbackStatementsForCleanup(boolean)} applies to it, or when
+     * its {@code attachToHandleForCleanup()} method is called. SqlObject {@code @SqlQuery}, {@code @SqlUpdate}, {@code @SqlCall} and
+     * {@code @SqlScript} methods attach their statements whatever these settings are, so a leak of such a statement is always
+     * reported. {@link Handle#clean()} closes attached statements without a report.
+     * <br>
+     * Every attached statement that the code leaves to the handle is reported, also when the code does this on purpose, for example
+     * with a lazy result that it does not read to the end, or with the {@link org.jdbi.v3.core.statement.OutParameters} of
+     * {@link org.jdbi.v3.core.statement.Call#invoke()}.
+     * <br>
+     * An exception thrown by this method does not stop the handle from closing its statements and its connection.
+     * After the handle is fully closed, {@link Handle#close()} throws a {@link CloseException} that holds the exception.
+     * If closing the connection throws, or if the handle has an open transaction (see
+     * {@link Handles#setForceEndTransactions(boolean)}), {@link Handle#close()} throws that {@link CloseException} or
+     * {@link org.jdbi.v3.core.transaction.TransactionException} instead and adds the exception from this method to it
+     * as suppressed. A listener that throws thus fails on each statement that the code did not close, which suits tests of
+     * code that closes all of its statements.
+     * <br>
+     * Jdbi does not record where a statement was created. To find it, record a stack trace in
+     * {@link org.jdbi.v3.core.statement.StatementContextListener#contextCreated(StatementContext)} and look it up here.
+     * <br>
+     * This method can run while another thread closes the same statement.
+     *
+     * @param handle           The {@link Handle} that is closing.
+     * @param statementContext The {@link StatementContext} of the statement that was not closed.
+     * @since 3.56.0
+     */
+    @Beta
+    default void statementLeaked(Handle handle, StatementContext statementContext) {}
 }
