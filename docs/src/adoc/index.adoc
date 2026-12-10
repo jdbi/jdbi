@@ -1471,8 +1471,9 @@ try (Handle handle = jdbi.open()) {
 }
 ----
 
-As a special case, any method on the Jdbi object that takes a callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]) attaches statements created in the callback by default to the handle passed into the callback.
-These handles are fully managed and will be closed when the callback exits.
+As a special case, any method on the Jdbi object that takes a callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^]) attaches statements created in the callback by default to the handle passed into the callback.
+The same applies to each method call on an link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension.
+These handles are fully managed and are closed when the callback exits. A callback that runs inside another callback uses the handle of the outer callback.
 
 [source,java,indent=0]
 ----
@@ -1483,13 +1484,13 @@ User user = jdbi.withHandle(handle ->
         .one());
 ----
 
-This behavior can be controlled through the link:{jdbidocs}/core/statement/SqlStatements.html#setAttachCallbackStatementsForCleanup(boolean)[setAttachCallbackStatementsForCleanup()^] method.
-If a callback executes a huge number of statements, it may be preferable to manage resources manually:
+This behavior can be controlled through the link:{jdbidocs}/core/statement/SqlStatements.html#setAttachCallbackStatementsForCleanup(boolean)[setAttachCallbackStatementsForCleanup()^] method on the Jdbi configuration.
+The handle of a callback gets this value as its `attachAllStatementsForCleanup` setting, so set that setting to change the behavior for one callback:
 
 [source,java,indent=0]
 ----
 jdbi.useHandle(handle -> {
-    handle.getConfig(SqlStatements.class).setAttachCallbackStatementsForCleanup(false); <1>
+    handle.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(false); <1>
 
     for (int i = 0; i < 100_000; i++) {
         try (Update update = handle.createUpdate("INSERT INTO users (id, name) VALUES (:id, :name)")) {
@@ -1505,7 +1506,8 @@ jdbi.useHandle(handle -> {
 Modifying this value only changes the setting for the current handle; it does not affect the global setting associated with the Jdbi object that created the handle.
 
 [NOTE]
-While the `attachAllStatementsForCleanup` setting affects all statements created *outside* a Jdbi callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]), *inside* these callbacks, the behavior is controlled by the `attachCallbackStatementsForCleanup` setting.
+While the `attachAllStatementsForCleanup` setting affects all statements created *outside* a Jdbi callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^] and link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension methods), *inside* these callbacks, the behavior is controlled by the `attachCallbackStatementsForCleanup` setting.
+A value of `attachAllStatementsForCleanup` that an extension method or a configuration customizer sets, or that the callback sets on its handle, takes precedence.
 The default value for the `attachAllStatementsForCleanup` is `false` while the default value for `attachCallbackStatementsForCleanup` is `true`.
 
 == Arguments
@@ -3841,7 +3843,7 @@ If this setting is `true`, then statements are attached by default.
 
 | attachCallbackStatementsForCleanup
 ^| boolean ^| `true`
-<| Similar to `attachAllStatementsForCleanup` but for statements created in any of the Jdbi callback methods (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]).
+<| Similar to `attachAllStatementsForCleanup` but for statements created in any of the Jdbi callback methods (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^]) and in link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension methods.
 
 
 | queryTimeout
