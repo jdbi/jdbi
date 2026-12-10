@@ -195,11 +195,7 @@ abstract class CustomizingStatementHandler<StatementType extends SqlStatement<St
                     applyCustomizers(stmt, safeVarargs(args));
                     return cfg.getReturner().get();
                 } catch (Throwable e) {
-                    try {
-                        stmt.close();
-                    } catch (Exception closeException) {
-                        e.addSuppressed(closeException);
-                    }
+                    closeAfterFailure(stmt, e);
                     throw e;
                 }
             }
@@ -213,6 +209,14 @@ abstract class CustomizingStatementHandler<StatementType extends SqlStatement<St
     }
 
     protected void warm(ConfigRegistry config) {}
+
+    static void closeAfterFailure(SqlStatement<?> stmt, Throwable failure) {
+        try {
+            stmt.close();
+        } catch (Exception closeException) {
+            failure.addSuppressed(closeException);
+        }
+    }
 
     void applyCustomizers(final StatementType stmt, Object[] args) {
         statementCustomizers.forEach(b -> {
