@@ -13,6 +13,7 @@
  */
 package org.jdbi.v3.sqlobject;
 
+import java.sql.ResultSet;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -23,6 +24,7 @@ import org.jdbi.v3.core.HandleListener;
 import org.jdbi.v3.core.Handles;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.statement.OutParameters;
+import org.jdbi.v3.core.statement.SqlStatements;
 import org.jdbi.v3.core.statement.StatementContext;
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.OutParameter;
@@ -43,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class TestSqlObjectStatementLeakReport {
 
     private static final String CALL_TWICE = ":result = call twice(:value)";
+    private static final String COUNT = "select count(*) from something";
 
     @RegisterExtension
     public JdbiExtension h2Extension = JdbiExtension.h2().withInitializer(TestingInitializers.something()).withPlugin(new SqlObjectPlugin());
@@ -101,6 +104,24 @@ public class TestSqlObjectStatementLeakReport {
     }
 
     @Test
+    void onDemandScannerThatClosesOnlyTheResultSetIsReportedOnce() {
+        jdbi.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(true);
+
+        assertThat(jdbi.onDemand(Dao.class).countClosingOnlyTheResultSet()).isZero();
+
+        assertThat(leaked).containsExactly(COUNT);
+    }
+
+    @Test
+    void onDemandSqlCallReturningOutParametersIsReportedOnce() {
+        jdbi.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(true);
+
+        jdbi.onDemand(Dao.class).callTwiceForOutParameters(21);
+
+        assertThat(leaked).containsExactly(CALL_TWICE);
+    }
+
+    @Test
     void emptySqlBatchIsNotReported() {
         int[] counts = jdbi.withHandle(handle -> handle.attach(Dao.class).insertAll(List.of(), List.of()));
 
@@ -108,13 +129,22 @@ public class TestSqlObjectStatementLeakReport {
         assertThat(leaked).isEmpty();
     }
 
-    public interface Dao {
+    public interface Dao extends SqlObject {
         @SqlScript("insert into something (id, name) values (1, 'Alice')")
         @SqlScript("insert into something (id, name) values (2, 'Bob')")
         void insertTwo();
 
-        @SqlQuery("select count(*) from something")
+        @SqlQuery(COUNT)
         int count();
+
+        default int countClosingOnlyTheResultSet() {
+            return getHandle().createQuery(COUNT).scanResultSet((resultSetSupplier, ctx) -> {
+                try (ResultSet resultSet = resultSetSupplier.get()) {
+                    resultSet.next();
+                    return resultSet.getInt(1);
+                }
+            });
+        }
 
         @SqlBatch("insert into something (id, name) values (:id, :name)")
         int[] insertAll(@Bind("id") List<Integer> ids, @Bind("name") List<String> names);
