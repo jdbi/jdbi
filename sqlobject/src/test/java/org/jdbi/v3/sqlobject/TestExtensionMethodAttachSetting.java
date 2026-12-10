@@ -45,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A statement uses the {@code attachAllStatementsForCleanup} setting of the extension method that creates it, for every way to call the extension.
+ * If the method sets nothing, the statement uses the setting of its handle.
  */
 class TestExtensionMethodAttachSetting {
 
@@ -75,10 +76,7 @@ class TestExtensionMethodAttachSetting {
     @ParameterizedTest(name = "{0}, {1}, attach = {2}")
     @MethodSource("settings")
     void testSettingInExtensionMethod(Entry entry, Setting setting, boolean attach) {
-        // the Jdbi configuration gives every entry the opposite default
-        SqlStatements sqlStatements = jdbi.getConfig(SqlStatements.class);
-        sqlStatements.setAttachAllStatementsForCleanup(!attach);
-        sqlStatements.setAttachCallbackStatementsForCleanup(!attach);
+        setting.configureJdbi(jdbi.getConfig(SqlStatements.class), entry, attach);
 
         StatementContext leaked = entry.call(jdbi, dao -> setting.leak(dao, attach));
         try {
@@ -93,7 +91,7 @@ class TestExtensionMethodAttachSetting {
     }
 
     enum Entry {
-        HANDLE_ATTACH {
+        HANDLE_ATTACH(false) {
             @Override
             StatementContext call(Jdbi jdbi, Function<Dao, StatementContext> daoCall) {
                 try (Handle handle = jdbi.open()) {
@@ -101,29 +99,49 @@ class TestExtensionMethodAttachSetting {
                 }
             }
         },
-        WITH_HANDLE_ATTACH {
+        WITH_HANDLE_ATTACH(true) {
             @Override
             StatementContext call(Jdbi jdbi, Function<Dao, StatementContext> daoCall) {
                 return jdbi.withHandle(handle -> daoCall.apply(handle.attach(Dao.class)));
             }
         },
-        WITH_EXTENSION {
+        WITH_EXTENSION(true) {
             @Override
             StatementContext call(Jdbi jdbi, Function<Dao, StatementContext> daoCall) {
                 return jdbi.withExtension(Dao.class, daoCall::apply);
             }
         },
-        ON_DEMAND {
+        ON_DEMAND(true) {
             @Override
             StatementContext call(Jdbi jdbi, Function<Dao, StatementContext> daoCall) {
                 return daoCall.apply(jdbi.onDemand(Dao.class));
             }
         };
 
+        // whether the handle of the call takes attachCallbackStatementsForCleanup as its attachAllStatementsForCleanup value
+        private final boolean callback;
+
+        Entry(boolean callback) {
+            this.callback = callback;
+        }
+
         abstract StatementContext call(Jdbi jdbi, Function<Dao, StatementContext> daoCall);
     }
 
     enum Setting {
+        INHERITED {
+            @Override
+            void configureJdbi(SqlStatements sqlStatements, Entry entry, boolean attach) {
+                // only the setting that the handle of the entry takes has the expected value
+                sqlStatements.setAttachAllStatementsForCleanup(entry.callback ? !attach : attach);
+                sqlStatements.setAttachCallbackStatementsForCleanup(entry.callback ? attach : !attach);
+            }
+
+            @Override
+            StatementContext leak(Dao dao, boolean attach) {
+                return dao.leakWithHandleSetting();
+            }
+        },
         DEFAULT_METHOD {
             @Override
             StatementContext leak(Dao dao, boolean attach) {
@@ -149,6 +167,12 @@ class TestExtensionMethodAttachSetting {
             }
         };
 
+        // the Jdbi configuration gives every entry the opposite default
+        void configureJdbi(SqlStatements sqlStatements, Entry entry, boolean attach) {
+            sqlStatements.setAttachAllStatementsForCleanup(!attach);
+            sqlStatements.setAttachCallbackStatementsForCleanup(!attach);
+        }
+
         abstract StatementContext leak(Dao dao, boolean attach);
     }
 
@@ -164,6 +188,10 @@ class TestExtensionMethodAttachSetting {
     }
 
     public interface Dao extends SqlObject, Transactional<Dao> {
+
+        default StatementContext leakWithHandleSetting() {
+            return openQuery(getHandle());
+        }
 
         default StatementContext leakInDefaultMethod(boolean attach) {
             return openQuery(getHandle(), attach);
