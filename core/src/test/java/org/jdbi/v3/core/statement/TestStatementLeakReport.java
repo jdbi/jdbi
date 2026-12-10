@@ -13,6 +13,8 @@
  */
 package org.jdbi.v3.core.statement;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.List;
@@ -21,6 +23,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.jdbi.v3.core.CloseException;
+import org.jdbi.v3.core.ConnectionFactory;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.HandleListener;
 import org.jdbi.v3.core.Handles;
@@ -242,6 +245,40 @@ public class TestStatementLeakReport {
         assertThat(events).containsExactly("cleaned " + SELECT_A);
         assertThat(handle.isClosed()).isTrue();
         assertThat(handle.getConnection().isClosed()).isTrue();
+    }
+
+    @Test
+    void testStrictListenerWhenConnectionCloseFails() {
+        Jdbi failingCloseJdbi = Jdbi.create(new ConnectionFactory() {
+            @Override
+            public Connection openConnection() throws SQLException {
+                return DriverManager.getConnection(h2Extension.getUri());
+            }
+
+            @Override
+            public void closeConnection(Connection conn) throws SQLException {
+                conn.close();
+                throw new SQLException("connection close failed");
+            }
+        });
+        failingCloseJdbi.getConfig(Handles.class).addListener(new StrictListener());
+
+        Handle handle = failingCloseJdbi.open();
+        handle.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(true);
+        handle.createQuery(SELECT_A).mapTo(String.class).iterator();
+
+        assertThatThrownBy(handle::close)
+            .isInstanceOf(CloseException.class)
+            .hasMessage("Unable to close Connection")
+            .satisfies(e -> {
+                assertThat(e.getCause()).hasMessage("connection close failed");
+                assertThat(e.getSuppressed())
+                    .singleElement()
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasFieldOrPropertyWithValue("message", "leaked " + SELECT_A);
+            });
+
+        assertThat(handle.isClosed()).isTrue();
     }
 
     @Test
