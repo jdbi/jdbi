@@ -12,11 +12,12 @@
 -- limitations under the License.
 --
 
+-- Keep five statements to trigger batch rewriting. Connector/J 9.6 rejects result sets in batches.
 CREATE PROCEDURE QWE()
 BEGIN
 END;
 
-SELECT 1 FROM DUAL;
-SELECT 1 FROM DUAL;
-SELECT 1 FROM DUAL;
-SELECT 1 FROM DUAL;
+DROP PROCEDURE QWE;
+CREATE TEMPORARY TABLE issue2554 (id INT);
+INSERT INTO issue2554 VALUES (1);
+DROP TEMPORARY TABLE issue2554;

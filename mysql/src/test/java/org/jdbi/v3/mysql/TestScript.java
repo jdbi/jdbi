@@ -69,9 +69,7 @@ public class TestScript {
             .getResource("scripts/test-issue-2554.sql");
         try (Script script = new Script(h, sql)) {
             int[] outcome = script.execute();
-            assertThat(outcome)
-                .hasSize(5)
-                .containsExactly(0, -1, -1, -1, -1);
+            assertThat(outcome).containsExactly(0, 0, 0, 1, 0);
         }
     }
 }
