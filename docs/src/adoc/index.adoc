@@ -1555,6 +1555,9 @@ Mixing named and positional arguments is not allowed, as it would become confusi
 
 === Supported Argument Types
 
+Argument types apply to values bound to a statement.
+For types that can be read from a result set, see <<Column Mappers>>.
+
 Out of the box, Jdbi supports the following types as SQL statement arguments:
 
 * Primitives: `boolean`, `byte`, `short`, `int`, `long`, `char`, `float`, and
@@ -2114,7 +2117,7 @@ Out of the box, column mappers are registered for the following types:
 * java.math: `BigDecimal`
 * `byte[]` arrays (e.g. for BLOB or VARBINARY columns)
 * java.net: `InetAddress`, `URL`, and `URI`
-* java.sql: `Timestamp`
+* java.sql: `Date`, `Time`, and `Timestamp`
 * java.time: `Instant`, `LocalDate`, `LocalDateTime`, `LocalTime`,
 `OffsetDateTime`, `ZonedDateTime`, and `ZoneId`
 * java.util: `UUID`
@@ -2124,6 +2127,27 @@ Some additional setup may be required depending on the type of array element--se
 
 [NOTE]
 The binding and mapping method for enum values can be controlled via the link:{jdbidocs}/core/enums/Enums.html[Enums^] config, as well as the annotations link:{jdbidocs}/core/enums/EnumByName.html[@EnumByName^], link:{jdbidocs}/core/enums/EnumByOrdinal.html[@EnumByOrdinal^], and link:{jdbidocs}/core/enums/DatabaseValue.html[@DatabaseValue^].
+
+Use `LocalDate` to read a SQL `DATE` column. For example, given a table
+that stores a due date:
+
+[source,java]
+----
+LocalDate dueDate = handle.createQuery("SELECT due_date FROM tasks WHERE id = :id")
+    .bind("id", taskId)
+    .mapTo(LocalDate.class)
+    .one();
+----
+
+Jdbi 3.52.1 added built-in column mappers for `java.sql.Date` and `java.sql.Time`.
+On Jdbi 3.51, `java.sql.Date` is supported as a statement argument.
+To read a column as `java.sql.Date` on that version, upgrade or register a column mapper:
+
+[source,java]
+----
+jdbi.registerColumnMapper(java.sql.Date.class,
+    (resultSet, column, context) -> resultSet.getDate(column));
+----
 
 ==== ColumnMapperFactory
 
