@@ -1,0 +1,66 @@
+#!/bin/bash
+# Shell for workflow run steps, set as defaults.run.shell:
+#
+#   bash --noprofile --norc .github/scripts/run-step {0}
+#
+# Runs the step script the way the default bash shell of a run step does (-eo pipefail).
+# When the script fails, it reports the end of the output as an error annotation and in
+# the job summary. A failure that prints nothing a problem matcher recognizes, such as a
+# Maven wrapper download error, otherwise shows only "Process completed with exit code N".
+
+set -o pipefail
+
+readonly error_lines=20
+readonly excerpt_lines=40
+
+# Lines that Maven prints around every failure and that say nothing about its cause.
+# Keep this list in step with the "jdbi-maven" pattern in
+# .github/actions/setup-build/maven.json.
+readonly maven_boilerplate='^\[ERROR\] *$|^\[ERROR\] (-> \[Help|\[Help [0-9]|To see the full stack trace|Re-run Maven|For more information about the errors|After correcting the problems|  mvn |COMPILATION ERROR|Please refer to|Command line was:|Refer to the generated Javadoc|Exit code:)'
+
+script=$1
+log=$(mktemp "${RUNNER_TEMP:-/tmp}/run-step.XXXXXX") || exit 1
+trap 'rm -f "$log"' EXIT
+
+bash --noprofile --norc -eo pipefail "$script" 2>&1 | tee "$log"
+status=${PIPESTATUS[0]}
+if [ "$status" -eq 0 ]; then
+  exit 0
+fi
+
+# The first errors can come long before the end of the output, for example a javadoc
+# error followed by dozens of warnings, so report them apart from the last lines.
+errors=$(grep -E '^\[ERROR\] ' "$log" | grep -vE "$maven_boilerplate" | head -n "$error_lines")
+excerpt=$(grep -vE "$maven_boilerplate" "$log" | tail -n "$excerpt_lines")
+if [ -z "$excerpt" ]; then
+  excerpt='(the step printed no output)'
+fi
+
+title="Step failed with exit code $status"
+if [ -n "${GITHUB_ACTION:-}" ] && [ "${GITHUB_ACTION#__}" = "$GITHUB_ACTION" ]; then
+  title="Step $GITHUB_ACTION failed with exit code $status"
+fi
+
+# Workflow command data must have %, CR and LF escaped.
+message=${errors:-$excerpt}
+message=${message//'%'/'%25'}
+message=${message//$'\r'/'%0D'}
+message=${message//$'\n'/'%0A'}
+printf '::error title=%s::%s\n' "$title" "$message"
+
+# An indented code block, unlike a fence, cannot be closed early by a line of the output.
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  {
+    printf '### %s\n\n' "$title"
+    if [ -n "$errors" ]; then
+      printf 'Maven errors, up to the first %d:\n\n' "$error_lines"
+      printf '%s\n' "$errors" | sed 's/^/    /'
+      printf '\n'
+    fi
+    printf 'Last %d lines of output:\n\n' "$excerpt_lines"
+    printf '%s\n' "$excerpt" | sed 's/^/    /'
+    printf '\n'
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
+
+exit "$status"

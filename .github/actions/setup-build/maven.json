@@ -1,0 +1,48 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "jdbi-java-exception",
+      "pattern": [
+        {
+          "regexp": "^Exception in thread \"(.*)\" (.*): (.*)$",
+          "code": 2,
+          "message": 3
+        }
+      ]
+    },
+    {
+      "owner": "jdbi-maven-compiler",
+      "pattern": [
+        {
+          "regexp": "^\\[(WARNING|ERROR)\\]\\s+(.+?\\.java):\\[(\\d+),(\\d+)\\]\\s+(.+)$",
+          "severity": 1,
+          "file": 2,
+          "line": 3,
+          "column": 4,
+          "message": 5
+        }
+      ]
+    },
+    {
+      "owner": "jdbi-javadoc",
+      "pattern": [
+        {
+          "regexp": "^(?:\\[(?:WARNING|ERROR)\\]\\s+)?(.+?\\.java):(\\d+):\\s+(warning|error):\\s+(.+)$",
+          "file": 1,
+          "line": 2,
+          "severity": 3,
+          "message": 4
+        }
+      ]
+    },
+    {
+      "owner": "jdbi-maven",
+      "pattern": [
+        {
+          "regexp": "^\\[ERROR\\] (?!\\s|-> \\[Help|\\[Help \\d|To see the full stack trace|Re-run Maven|For more information about the errors|After correcting the problems|COMPILATION ERROR|Please refer to|Command line was:|Refer to the generated Javadoc|Exit code:|Tests run:|Failures:|Errors:|.*<<< (?:FAILURE|ERROR)!|.+\\.java:)(.+)$",
+          "message": 1
+        }
+      ]
+    }
+  ]
+}
