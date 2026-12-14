@@ -15,6 +15,12 @@ concurrency:
   group: ${{ github.workflow_ref }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Report the cause of a failed step; see .github/scripts/run-step. The path is relative,
+# so a run step must come after actions/checkout and keep the default working-directory.
+defaults:
+  run:
+    shell: bash --noprofile --norc .github/scripts/run-step {0}
+
 jobs:
   doc:
     runs-on: ubuntu-latest
@@ -25,13 +31,9 @@ jobs:
           fetch-tags: true
           fetch-depth: 0
 
-      - uses: actions/setup-java@v5
+      - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
-        with:
-          java-version: 25
-          distribution: temurin
-          cache: maven
 
       - name: docs
         env:
@@ -42,10 +44,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         name: upload build logs
         continue-on-error: true
-        # A failed javadoc aggregate exits with a bare "exit code 2"; the fatal line is
-        # buried in the console among dozens of benign warnings, and GitHub's annotation
-        # cap hides it. Keep the full build output so the real cause is recoverable
-        # without re-running the job.
+        # The fatal line of a failed javadoc aggregate can come before dozens of benign
+        # warnings, out of reach of the step summary and the annotation cap. Keep the
+        # full build output so the real cause is recoverable without re-running the job.
         if: ${{ always() }}
         with:
           name: build logs (${{ github.job }})

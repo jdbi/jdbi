@@ -1,0 +1,68 @@
+---
+name: setup build
+description: >
+  Install the JDK for a build step, either through setup-java or, when graalvm-version is
+  set, through setup-graalvm. Then register the problem matchers in maven.json, which turn
+  Maven errors and compiler and javadoc diagnostics in the output of later steps into
+  annotations. Use this for every JDK a job installs: setup-java registers matchers of its
+  own, and this action replaces them so that every job reports the same way.
+
+inputs:
+  java-version:
+    description: JDK feature release. Not used with graalvm-version.
+    default: '25'
+  distribution:
+    description: >
+      The setup-java distribution (empty for temurin), or with graalvm-version the
+      setup-graalvm distribution (empty for its own default).
+    default: ''
+  graalvm-version:
+    description: GraalVM release, e.g. "25.0". Set it to install GraalVM through setup-graalvm.
+    default: ''
+  cache:
+    description: Build tool whose dependencies to cache, or empty for no cache.
+    default: maven
+  server-id:
+    description: setup-java server-id, for a job that deploys.
+    default: github
+  server-username:
+    description: setup-java server-username, for a job that deploys.
+    default: GITHUB_ACTOR
+  server-password:
+    description: setup-java server-password, for a job that deploys.
+    default: GITHUB_TOKEN
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v5
+      if: ${{ inputs.graalvm-version == '' }}
+      with:
+        java-version: ${{ inputs.java-version }}
+        distribution: ${{ inputs.distribution || 'temurin' }}
+        cache: ${{ inputs.cache }}
+        server-id: ${{ inputs.server-id }}
+        server-username: ${{ inputs.server-username }}
+        server-password: ${{ inputs.server-password }}
+
+    - uses: graalvm/setup-graalvm@v1
+      if: ${{ inputs.graalvm-version != '' }}
+      with:
+        version: ${{ inputs.graalvm-version }}
+        distribution: ${{ inputs.distribution }}
+        cache: ${{ inputs.cache }}
+        github-token: ${{ github.token }}
+
+    - name: register problem matchers
+      shell: bash
+      env:
+        MATCHERS: ${{ github.action_path }}/maven.json
+      # maven.json covers what the setup-java matchers match. Keeping both would annotate
+      # each compiler diagnostic twice, and the setup-java "javac" pattern also matches
+      # javadoc lines with a Maven prefix, which gives an annotation on a file that does
+      # not exist.
+      run: |
+        echo "::remove-matcher owner=java::"
+        echo "::remove-matcher owner=javac::"
+        echo "::remove-matcher owner=maven-javac::"
+        echo "::add-matcher::$MATCHERS"
