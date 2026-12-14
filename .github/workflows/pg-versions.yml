@@ -70,6 +70,12 @@ jobs:
           ./mvnw --version
           make run-tests
 
+      - uses: ./.github/actions/save-maven-cache
+        with:
+          key: ${{ steps.build_jdk.outputs.extra-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.extra-cache-hit }}
+          path: ${{ steps.build_jdk.outputs.extra-cache-path }}
+
       - uses: ./.github/actions/test-report
         name: report test failures
         if: ${{ !cancelled() }}

@@ -155,7 +155,7 @@ jobs:
 
     strategy:
       matrix:
-        # An artifact name may not contain a colon, so the artifacts use the label.
+        # An artifact name may not contain ":" or "/", so the artifacts use the label.
         include:
           - test-version: 'gvenzl/oracle-free:latest-faststart'
             label: oracle-free-latest

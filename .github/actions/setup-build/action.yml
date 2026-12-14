@@ -11,7 +11,8 @@ description: >
   Maven Central rate-limits GitHub runners, and every artifact that a job does not find in
   a cache is a request to it. Jobs that resolve the same plugins and dependencies share a
   Maven cache through maven-cache. A cache gets the downloads of the job that saves it, so
-  one job of each maven-cache value ends with the save-maven-cache action.
+  one job of each maven-cache value ends with the save-maven-cache action. A job that
+  sets extra-cache-path saves that cache with save-maven-cache too.
 
 inputs:
   java-version:
@@ -28,7 +29,8 @@ inputs:
   maven-cache:
     description: >
       Name of the Maven cache to restore into ~/.m2, or empty to restore none. Use one name
-      for the jobs that resolve the same plugins and dependencies.
+      for the jobs that resolve the same plugins and dependencies. The name may not
+      contain "@", which ends the name in the cache key.
     default: build
   extra-cache-path:
     description: >
@@ -37,8 +39,8 @@ inputs:
     default: ''
   extra-cache-key:
     description: >
-      Key of extra-cache-path. Name what the directory holds, including the version, e.g.
-      "flyway-10.22.0". Released artifacts do not change, so the key needs no hash.
+      Name of the extra-cache-path cache. Name what the directory holds, including the
+      version under test, e.g. "flyway-10.22.0". It may not contain "@".
     default: ''
   server-id:
     description: setup-java server-id, for a job that deploys.
@@ -57,10 +59,26 @@ outputs:
   maven-cache-hit:
     description: '"true" when the Maven cache was restored from an entry with exactly that key.'
     value: ${{ steps.maven_cache.outputs.cache-hit }}
+  extra-cache-key:
+    description: Key of the extra cache, for save-maven-cache. Empty without extra-cache-path.
+    value: ${{ steps.extra_cache.outputs.cache-primary-key }}
+  extra-cache-hit:
+    description: '"true" when the extra cache was restored from an entry with exactly that key.'
+    value: ${{ steps.extra_cache.outputs.cache-hit }}
+  extra-cache-path:
+    description: The extra-cache-path input, for save-maven-cache.
+    value: ${{ inputs.extra-cache-path }}
 
 runs:
   using: composite
   steps:
+    - name: check extra cache inputs
+      if: ${{ (inputs.extra-cache-path == '') != (inputs.extra-cache-key == '') }}
+      shell: bash
+      run: |
+        echo "::error::setup-build needs both extra-cache-path and extra-cache-key, or neither."
+        exit 1
+
     - uses: actions/setup-java@v5
       if: ${{ inputs.graalvm-version == '' }}
       with:
@@ -93,6 +111,9 @@ runs:
 
     # The built-in caches of setup-java and setup-graalvm are not used: each saves whatever
     # the first job to finish downloaded, under one key for all jobs.
+    #
+    # The Maven distribution is small and has one entry for each wrapper version, so this
+    # cache also saves in pull requests, unlike the caches that save-maven-cache saves.
     - uses: actions/cache@v6
       if: ${{ inputs.maven-cache != '' }}
       with:
@@ -103,7 +124,6 @@ runs:
     # absolute path in this step, in save-maven-cache and in setup-java.
     - name: find maven repository
       id: m2
-      if: ${{ inputs.maven-cache != '' }}
       shell: bash
       run: echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
 
@@ -112,23 +132,22 @@ runs:
       if: ${{ inputs.maven-cache != '' }}
       with:
         path: ${{ steps.m2.outputs.repository }}
-        key: maven-${{ runner.os }}-${{ inputs.maven-cache }}-${{ hashFiles('**/pom.xml', '.mvn/extensions.xml') }}
+        key: maven-${{ runner.os }}-${{ inputs.maven-cache }}@${{ hashFiles('**/pom.xml', '.mvn/extensions.xml') }}
         # An older entry of the same name holds most of what the job needs. For a name
-        # with no entry yet, a "build" entry or one that setup-java saved is a start.
+        # with no entry yet, a "build" entry or one that setup-java saved is a start. A
+        # restore key matches any key that starts with it, so "@" ends the name.
         restore-keys: |
-          maven-${{ runner.os }}-${{ inputs.maven-cache }}-
-          maven-${{ runner.os }}-build-
+          maven-${{ runner.os }}-${{ inputs.maven-cache }}@
+          maven-${{ runner.os }}-build@
           setup-java-${{ runner.os }}-x64-maven-
 
-    - name: check extra cache inputs
-      if: ${{ (inputs.extra-cache-path == '') != (inputs.extra-cache-key == '') }}
-      shell: bash
-      run: |
-        echo "::error::setup-build needs both extra-cache-path and extra-cache-key, or neither."
-        exit 1
-
-    - uses: actions/cache@v6
+    # The poms are in the key so that the entry is saved again from time to time. A version
+    # such as the Postgres major version "17" resolves to the newest release on Central,
+    # which a key without that refresh would never pick up.
+    - uses: actions/cache/restore@v6
+      id: extra_cache
       if: ${{ inputs.extra-cache-path != '' }}
       with:
-        path: ~/.m2/repository/${{ inputs.extra-cache-path }}
-        key: maven-extra-${{ runner.os }}-${{ inputs.extra-cache-key }}
+        path: ${{ steps.m2.outputs.repository }}/${{ inputs.extra-cache-path }}
+        key: maven-extra-${{ runner.os }}-${{ inputs.extra-cache-key }}@${{ hashFiles('**/pom.xml', '.mvn/extensions.xml') }}
+        restore-keys: maven-extra-${{ runner.os }}-${{ inputs.extra-cache-key }}@

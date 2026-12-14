@@ -30,7 +30,6 @@ jobs:
         name: setup build jdk
         id: build_jdk
         with:
-          maven-cache: checks
           server-id: central
           server-username: CENTRAL_REPO_USER
           server-password: CENTRAL_REPO_PASSWORD

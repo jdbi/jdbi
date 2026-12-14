@@ -25,8 +25,8 @@ on:
       cache-path:
         description: >
           Directory under ~/.m2/repository of the dependency under test, e.g.
-          "com/google/guava". It is cached for each version, so that the versions under
-          test do not come from Maven Central on every run.
+          "com/google/guava". It is cached for each version, so that the artifacts in it
+          do not come from Maven Central on every run.
         required: true
         type: string
       projects:
@@ -86,6 +86,12 @@ jobs:
         run: |
           ./mvnw --version
           make run-tests
+
+      - uses: ./.github/actions/save-maven-cache
+        with:
+          key: ${{ steps.build_jdk.outputs.extra-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.extra-cache-hit }}
+          path: ${{ steps.build_jdk.outputs.extra-cache-path }}
 
       - uses: ./.github/actions/test-report
         name: report test failures
