@@ -22,6 +22,13 @@ on:
           because the matrix only exists inside this workflow.
         required: true
         type: string
+      cache-path:
+        description: >
+          Directory under ~/.m2/repository of the dependency under test, e.g.
+          "com/google/guava". It is cached for each version, so that the versions under
+          test do not come from Maven Central on every run.
+        required: true
+        type: string
       projects:
         description: >
           Optional -pl module list, e.g. ":jdbi3-guava,:jdbi3-guice". Omit to build
@@ -57,6 +64,9 @@ jobs:
       - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
+        with:
+          extra-cache-path: ${{ inputs.cache-path }}
+          extra-cache-key: ${{ inputs.name }}-${{ matrix.test-version }}
 
       - name: build code
         id: install_fast

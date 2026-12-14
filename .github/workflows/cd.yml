@@ -30,6 +30,7 @@ jobs:
         name: setup build jdk
         id: build_jdk
         with:
+          maven-cache: checks
           server-id: central
           server-username: CENTRAL_REPO_USER
           server-password: CENTRAL_REPO_PASSWORD
@@ -59,6 +60,8 @@ jobs:
       - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
+        with:
+          maven-cache: docs
 
       - uses: webfactory/ssh-agent@v0.10.0
         with:

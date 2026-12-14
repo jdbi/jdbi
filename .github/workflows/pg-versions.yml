@@ -45,9 +45,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y locales-all
 
+      # pg-embedded downloads the Postgres build for the version under test into the local
+      # Maven repository while the tests run.
       - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
+        with:
+          extra-cache-path: io/zonky/test/postgres
+          extra-cache-key: postgres-${{ matrix.postgres-version }}
 
       - name: build code
         id: install_fast
