@@ -62,6 +62,7 @@ jobs:
         with:
           graalvm-version: ${{ matrix.graalvm-version }}
           distribution: ${{ matrix.distribution }}
+          maven-cache: native
 
       - name: build code
         id: install
@@ -70,6 +71,12 @@ jobs:
         run: |
           ./mvnw --version
           make install
+
+      - uses: ./.github/actions/save-maven-cache
+        if: ${{ matrix.graalvm-version == '25.0' && matrix.distribution == 'graalvm-community' }}
+        with:
+          key: ${{ steps.build_jdk.outputs.maven-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.maven-cache-hit }}
 
       - uses: ./.github/actions/test-report
         name: report native test failures
@@ -130,6 +137,7 @@ jobs:
         with:
           graalvm-version: ${{ matrix.graalvm-version }}
           distribution: ${{ matrix.distribution }}
+          maven-cache: native-demo
 
       - name: build native demo
         id: demo
@@ -162,6 +170,12 @@ jobs:
             tail -50 demo.log
             exit 1
           fi
+
+      - uses: ./.github/actions/save-maven-cache
+        if: ${{ matrix.graalvm-version == '25.0' && matrix.distribution == 'graalvm-community' }}
+        with:
+          key: ${{ steps.build_jdk.outputs.maven-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.maven-cache-hit }}
 
       - uses: actions/upload-artifact@v7
         name: upload build logs

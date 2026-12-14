@@ -43,6 +43,9 @@ jobs:
       - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
+        with:
+          extra-cache-path: org/flywaydb
+          extra-cache-key: flyway-${{ matrix.flyway-version }}
 
       - name: build code
         id: install_fast
@@ -59,6 +62,12 @@ jobs:
         run: |
           ./mvnw --version
           make run-tests
+
+      - uses: ./.github/actions/save-maven-cache
+        with:
+          key: ${{ steps.build_jdk.outputs.extra-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.extra-cache-hit }}
+          path: ${{ steps.build_jdk.outputs.extra-cache-path }}
 
       - uses: ./.github/actions/test-report
         name: report test failures
