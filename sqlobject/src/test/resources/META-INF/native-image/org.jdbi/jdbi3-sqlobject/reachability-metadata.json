@@ -79,6 +79,7 @@
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestDocumentation$YetAnotherQuery"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestEnumMapping$Spiffy"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestExtensionMethodAttachSetting$Dao"]}},
+    {"type":{"proxy":["org.jdbi.v3.sqlobject.TestExtensionMethodAttachSetting$Dao","org.jdbi.v3.sqlobject.SqlObject","org.jdbi.v3.sqlobject.transaction.Transactional"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestFieldMapper$TestDao"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestFunctionArgument$Spiffy"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestFoldToObjectGraph$Dao"]}},
