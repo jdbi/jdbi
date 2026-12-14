@@ -66,3 +66,11 @@ runs:
         echo "::remove-matcher owner=javac::"
         echo "::remove-matcher owner=maven-javac::"
         echo "::add-matcher::$MATCHERS"
+
+    # setup-java caches the Maven distribution that mvnw downloads. setup-graalvm does not,
+    # so without this cache every GraalVM job downloads it from Maven Central.
+    - uses: actions/cache@v6
+      if: ${{ inputs.graalvm-version != '' && inputs.cache == 'maven' }}
+      with:
+        path: ~/.m2/wrapper/dists
+        key: maven-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
