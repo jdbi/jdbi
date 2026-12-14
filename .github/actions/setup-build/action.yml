@@ -32,6 +32,12 @@ inputs:
       for the jobs that resolve the same plugins and dependencies. The name may not
       contain "@", which ends the name in the cache key.
     default: build
+  maven-cache-fallback:
+    description: >
+      "true" to start from a "build" entry or from the setup-java cache when maven-cache
+      has no entry yet. Set "false" for a job that needs much less than the full build.
+      Otherwise its cache starts as a copy of the larger cache and keeps all of it.
+    default: 'true'
   extra-cache-path:
     description: >
       A directory under ~/.m2/repository that holds what only this job needs, such as the
@@ -122,10 +128,29 @@ runs:
 
     # The cache version is a hash of the path as written, so the path must be the same
     # absolute path in this step, in save-maven-cache and in setup-java.
+    #
+    # An older entry of the same name holds most of what the job needs. For a name with no
+    # entry yet, a "build" entry or one that setup-java saved is a start, unless
+    # maven-cache-fallback is "false". A restore key matches any key that starts with it,
+    # so "@" ends the name.
     - name: find maven repository
       id: m2
       shell: bash
-      run: echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+      env:
+        NAME: ${{ runner.os }}-${{ inputs.maven-cache }}
+        FALLBACK: ${{ inputs.maven-cache-fallback }}
+        OS: ${{ runner.os }}
+      run: |
+        echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+        {
+          echo "restore-keys<<EOF"
+          echo "maven-$NAME@"
+          if [ "$FALLBACK" = true ]; then
+            echo "maven-$OS-build@"
+            echo "setup-java-$OS-x64-maven-"
+          fi
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
 
     - uses: actions/cache/restore@v6
       id: maven_cache
@@ -133,13 +158,7 @@ runs:
       with:
         path: ${{ steps.m2.outputs.repository }}
         key: maven-${{ runner.os }}-${{ inputs.maven-cache }}@${{ hashFiles('**/pom.xml', '.mvn/extensions.xml') }}
-        # An older entry of the same name holds most of what the job needs. For a name
-        # with no entry yet, a "build" entry or one that setup-java saved is a start. A
-        # restore key matches any key that starts with it, so "@" ends the name.
-        restore-keys: |
-          maven-${{ runner.os }}-${{ inputs.maven-cache }}@
-          maven-${{ runner.os }}-build@
-          setup-java-${{ runner.os }}-x64-maven-
+        restore-keys: ${{ steps.m2.outputs.restore-keys }}
 
     # The poms are in the key so that the entry is saved again from time to time. A version
     # such as the Postgres major version "17" resolves to the newest release on Central,

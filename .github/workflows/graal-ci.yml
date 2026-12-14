@@ -137,7 +137,8 @@ jobs:
         with:
           graalvm-version: ${{ matrix.graalvm-version }}
           distribution: ${{ matrix.distribution }}
-          maven-cache: native-demo
+          maven-cache: demo
+          maven-cache-fallback: false
 
       - name: build native demo
         id: demo
