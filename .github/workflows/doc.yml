@@ -34,12 +34,19 @@ jobs:
       - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
+        with:
+          maven-cache: docs
 
       - name: docs
         env:
           MAVEN_ARGS: "-B -ff -Dbasepom.check.fail-javadoc=true"
         run: |
           make docs
+
+      - uses: ./.github/actions/save-maven-cache
+        with:
+          key: ${{ steps.build_jdk.outputs.maven-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.maven-cache-hit }}
 
       - uses: actions/upload-artifact@v7
         name: upload build logs

@@ -34,12 +34,19 @@ jobs:
       - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
+        with:
+          maven-cache: checks
 
       - name: run code checkers
         env:
           MAVEN_ARGS: "-B -ff"
         run: |
           make install-notests
+
+      - uses: ./.github/actions/save-maven-cache
+        with:
+          key: ${{ steps.build_jdk.outputs.maven-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.maven-cache-hit }}
 
       - uses: actions/upload-artifact@v7
         name: upload build logs
@@ -79,6 +86,7 @@ jobs:
         id: build_jdk
         with:
           java-version: 27
+          maven-cache: checks
 
       - name: run code checkers
         env:
@@ -122,6 +130,8 @@ jobs:
       - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
+        with:
+          maven-cache: checks
 
       - name: run first build
         env:

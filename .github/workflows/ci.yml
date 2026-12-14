@@ -62,7 +62,7 @@ jobs:
         with:
           java-version: ${{ matrix.java-version }}
           distribution: ${{ matrix.distribution }}
-          cache: ''
+          maven-cache: ''
 
       - name: run tests
         id: run_tests
@@ -71,6 +71,12 @@ jobs:
         run: |
           ./mvnw --version
           make run-tests
+
+      - uses: ./.github/actions/save-maven-cache
+        if: ${{ matrix.distribution == 'temurin' && matrix.java-version == 25 }}
+        with:
+          key: ${{ steps.build_jdk.outputs.maven-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.maven-cache-hit }}
 
       - uses: ./.github/actions/test-report
         name: report test failures

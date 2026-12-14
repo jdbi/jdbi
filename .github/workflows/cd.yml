@@ -59,6 +59,8 @@ jobs:
       - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
+        with:
+          maven-cache: docs
 
       - uses: webfactory/ssh-agent@v0.10.0
         with:

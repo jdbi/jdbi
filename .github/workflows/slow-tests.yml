@@ -27,6 +27,11 @@ defaults:
   run:
     shell: bash --noprofile --norc .github/scripts/run-step {0}
 
+# Ryuk removes containers that a test run leaves behind. A hosted runner is discarded
+# after the job, so Ryuk is not necessary, and its image is one less Docker Hub pull.
+env:
+  TESTCONTAINERS_RYUK_DISABLED: true
+
 jobs:
   slow-tests:
     name: Run slow tests
@@ -150,7 +155,12 @@ jobs:
 
     strategy:
       matrix:
-        test-version: [ 'gvenzl/oracle-free:latest-faststart', 'gvenzl/oracle-free:full-faststart' ]
+        # An artifact name may not contain ":" or "/", so the artifacts use the label.
+        include:
+          - test-version: 'gvenzl/oracle-free:latest-faststart'
+            label: oracle-free-latest
+          - test-version: 'gvenzl/oracle-free:full-faststart'
+            label: oracle-free-full
 
     steps:
       - uses: actions/checkout@v6
@@ -190,7 +200,7 @@ jobs:
         continue-on-error: true
         if: ${{ always() }}
         with:
-          name: build logs (${{ github.job }}, ${{ matrix.test-version }})
+          name: build logs (${{ github.job }}, ${{ matrix.label }})
           retention-days: 90
           path: |
             **/target
@@ -202,7 +212,7 @@ jobs:
         id: upload_build_artifacts
         continue-on-error: true
         with:
-          name: build artifacts (${{ github.job }}, ${{ matrix.test-version }})
+          name: build artifacts (${{ github.job }}, ${{ matrix.label }})
           retention-days: 1
           path: |
             **/target/**/*.jar
