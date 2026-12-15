@@ -35,7 +35,7 @@
   return `void` or take a `Consumer` or `Function` argument, and in `@SqlBatch` methods called with no elements.
   A SqlObject statement method that fails, including an `@SqlBatch` method, now also closes its statement, and so
   does a statement or batch that fails to render its SQL template. Before, these contexts stayed open, so their
-  context cleanup, for example the `jdbi.*` OpenTelemetry span, ran late or never. When `Batch#execute()` fails
+  context cleanup, for example the OpenTelemetry span, ran late or never. When `Batch#execute()` fails
   and the close fails too, it now throws the original exception with the close exception suppressed. Behavior
   change: a `Call#invoke(Function)` or `@SqlCall` function argument can no longer return the `OutParameters` or a
   lazy result from them, because the statement is closed when the function returns. Use `Call#invoke()` for
@@ -78,8 +78,8 @@
   that failed a statement, in its execution or in the reading or mapping of its results. A custom `ResultSetScanner`
   or `ResultProducer` that closes the context must record its failure first, so that the span gets the `ERROR`
   status (#3059)
-- A statement whose SQL template fails to render or parse is now closed, as for other execution failures. A
-  `PreparedBatch` keeps its added bindings, as before, so it can run them after a fix such as `define` (#3059)
+- A `PreparedBatch` whose SQL template fails to render or parse keeps its added bindings, as before, so it can run
+  them after a fix such as `define` (#3059)
 - An exception from the database metadata or from OpenTelemetry no longer fails the statement. `JdbiOpenTelemetryPlugin`
   logs it at debug level. With the no-op OpenTelemetry, the plugin does nothing (#3059)
 - A bound value whose `toString()` throws no longer fails the statement when JFR, OpenTelemetry, or an exception
