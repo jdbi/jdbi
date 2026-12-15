@@ -12,7 +12,8 @@
 -- limitations under the License.
 --
 
--- Keep five statements to trigger batch rewriting. Connector/J 9.6 rejects result sets in batches.
+-- Keep five statements so that Connector/J rewrites the batch. Rewritten batches reject
+-- statements that return result sets as of Connector/J 9.6.
 CREATE PROCEDURE QWE()
 BEGIN
 END;
