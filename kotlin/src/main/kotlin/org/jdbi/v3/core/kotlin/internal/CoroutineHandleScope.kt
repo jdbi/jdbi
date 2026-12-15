@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.jdbi.v3.core.kotlin
+package org.jdbi.v3.core.kotlin.internal
 
 import kotlinx.coroutines.CopyableThreadContextElement
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -27,8 +27,7 @@ internal class CoroutineHandleScope private constructor(
     val handle: Handle?,
     private val delegate: HandleScope,
     override val key: CoroutineContext.Key<CoroutineHandleScope>
-) :
-    CopyableThreadContextElement<HandleSupplier?>,
+) : CopyableThreadContextElement<HandleSupplier?>,
     HandleScope {
 
     // A separate key lets coroutine contexts for different Jdbi instances compose.
@@ -58,11 +57,9 @@ internal class CoroutineHandleScope private constructor(
         }
     }
 
-    // Copy from the ThreadLocal source of truth at child coroutine launch time. This makes
-    // ThreadLocal writes between resumption of the parent coroutine and the launch of the
-    // child coroutine visible to the child.
-    override fun copyForChild(): CoroutineHandleScope =
-        CoroutineHandleScope(handle = handle, delegate = delegate, key = key)
+    // A child coroutine uses the handle bound to this element, not the handle that the
+    // thread local holds when the child starts.
+    override fun copyForChild(): CoroutineHandleScope = CoroutineHandleScope(handle = handle, delegate = delegate, key = key)
 
     override fun mergeForChild(overwritingElement: CoroutineContext.Element): CoroutineContext {
         // Merge operation defines how to handle situations when both

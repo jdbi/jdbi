@@ -27,13 +27,13 @@ import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
 import org.jdbi.v3.core.Handle
 import org.jdbi.v3.core.Jdbi
+import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
 import org.jdbi.v3.testing.junit5.JdbiExtension
 import org.jdbi.v3.testing.junit5.internal.TestingInitializers
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.lang.Boolean.TRUE
-import java.util.UUID
 import java.util.concurrent.ArrayBlockingQueue
 import kotlin.coroutines.CoroutineContext
 
@@ -42,6 +42,11 @@ class CoroutineContextTest {
     @RegisterExtension
     @JvmField
     val h2Extension: JdbiExtension = JdbiExtension.h2().withPlugin(KotlinPlugin(enableCoroutineSupport = true))
+        .withInitializer(TestingInitializers.something())
+
+    @RegisterExtension
+    @JvmField
+    val otherH2Extension: JdbiExtension = JdbiExtension.h2().withPlugin(KotlinPlugin(enableCoroutineSupport = true))
         .withInitializer(TestingInitializers.something())
 
     private lateinit var jdbi: Jdbi
@@ -268,81 +273,60 @@ class CoroutineContextTest {
 
     @Test
     fun testNestedJdbiCoroutineContextsSurviveSuspension() {
-        val firstJdbi = newCoroutineJdbi("nested_first")
-        val secondJdbi = newCoroutineJdbi("nested_second")
-        createTestTable(firstJdbi)
-        createTestTable(secondJdbi)
+        val otherJdbi = otherH2Extension.jdbi
 
-        val firstHandle = firstJdbi.open().also { it.begin() }
-        val secondHandle = secondJdbi.open().also { it.begin() }
+        jdbi.open().use { firstHandle ->
+            otherJdbi.open().use { secondHandle ->
+                firstHandle.begin()
+                secondHandle.begin()
+                try {
+                    runBlocking(Dispatchers.Default + jdbi.inCoroutineContext(firstHandle)) {
+                        withContext(otherJdbi.inCoroutineContext(secondHandle)) {
+                            assertHandleAndInsert(jdbi, firstHandle, "first-before")
+                            assertHandleAndInsert(otherJdbi, secondHandle, "second-before")
 
-        try {
-            runBlocking(Dispatchers.Default + firstJdbi.inCoroutineContext(firstHandle)) {
-                withContext(secondJdbi.inCoroutineContext(secondHandle)) {
-                    assertHandleAndInsert(firstJdbi, firstHandle, "first-before")
-                    assertHandleAndInsert(secondJdbi, secondHandle, "second-before")
+                            delay(1)
 
-                    delay(1)
-
-                    assertHandleAndInsert(firstJdbi, firstHandle, "first-after")
-                    assertHandleAndInsert(secondJdbi, secondHandle, "second-after")
+                            assertHandleAndInsert(jdbi, firstHandle, "first-after")
+                            assertHandleAndInsert(otherJdbi, secondHandle, "second-after")
+                        }
+                    }
+                } finally {
+                    firstHandle.rollback()
+                    secondHandle.rollback()
                 }
             }
-
-            firstHandle.rollback()
-            secondHandle.rollback()
-
-            assertThat(countRows(firstJdbi)).isZero()
-            assertThat(countRows(secondJdbi)).isZero()
-        } finally {
-            firstHandle.close()
-            secondHandle.close()
         }
+
+        assertThat(countRows(jdbi)).isZero()
+        assertThat(countRows(otherJdbi)).isZero()
     }
 
     @Test
     fun testInCoroutineContextKeepsTheHandleForEachCall() {
-        val scopedJdbi = newCoroutineJdbi("stable_context_handle")
-        val firstHandle = scopedJdbi.open()
-        val secondHandle = scopedJdbi.open()
+        jdbi.open().use { firstHandle ->
+            jdbi.open().use { secondHandle ->
+                val firstContext = jdbi.inCoroutineContext(firstHandle)
+                val secondContext = jdbi.inCoroutineContext(secondHandle)
 
-        try {
-            val firstContext = scopedJdbi.inCoroutineContext(firstHandle)
-            val secondContext = scopedJdbi.inCoroutineContext(secondHandle)
+                assertThat(firstContext).isNotSameAs(secondContext)
 
-            assertThat(firstContext).isNotSameAs(secondContext)
-
-            runBlocking(Dispatchers.Default + firstContext) {
-                delay(1)
-                scopedJdbi.withHandleUnchecked { handle -> assertThat(handle).isSameAs(firstHandle) }
+                runBlocking(Dispatchers.Default + firstContext) {
+                    delay(1)
+                    jdbi.useHandleUnchecked { handle -> assertThat(handle).isSameAs(firstHandle) }
+                }
             }
-        } finally {
-            firstHandle.close()
-            secondHandle.close()
         }
     }
 
-    private fun newCoroutineJdbi(name: String): Jdbi =
-        Jdbi.create("jdbc:h2:mem:${name}_${UUID.randomUUID().toString().replace("-", "")};DB_CLOSE_DELAY=-1")
-            .installPlugin(KotlinPlugin(enableCoroutineSupport = true))
-
-    private fun createTestTable(jdbi: Jdbi) {
-        jdbi.useHandleUnchecked { handle -> handle.execute("CREATE TABLE something (name VARCHAR(100))") }
-    }
-
     private fun assertHandleAndInsert(jdbi: Jdbi, expectedHandle: Handle, value: String) {
-        jdbi.withHandleUnchecked { handle ->
+        jdbi.useHandleUnchecked { handle ->
             assertThat(handle).isSameAs(expectedHandle)
             handle.execute("INSERT INTO something (name) VALUES (?)", value)
         }
     }
 
-    private fun countRows(jdbi: Jdbi): Int =
-        jdbi.withHandleUnchecked { handle -> handle.createQuery("SELECT COUNT(*) FROM something").mapTo(Int::class).one() }
+    private fun countRows(jdbi: Jdbi): Int = jdbi.withHandleUnchecked { handle -> handle.select("SELECT COUNT(*) FROM something").mapTo(Int::class).one() }
 }
 
-private fun CoroutineContext.handleFor(jdbi: Jdbi): Handle? {
-    @Suppress("UNCHECKED_CAST")
-    val key = jdbi.inCoroutineContext().key as CoroutineContext.Key<CoroutineHandleScope>
-    return this[key]?.handle
-}
+private fun CoroutineContext.handleFor(jdbi: Jdbi): Handle? = this[(jdbi.handleScope as CoroutineHandleScope).key]?.handle

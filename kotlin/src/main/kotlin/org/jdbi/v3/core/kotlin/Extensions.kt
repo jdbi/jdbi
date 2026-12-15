@@ -21,6 +21,7 @@ import org.jdbi.v3.core.config.Configurable
 import org.jdbi.v3.core.config.JdbiConfig
 import org.jdbi.v3.core.extension.ExtensionCallback
 import org.jdbi.v3.core.extension.ExtensionConsumer
+import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
 import org.jdbi.v3.core.kotlin.internal.KotlinPropertyArguments
 import org.jdbi.v3.core.qualifier.Qualifier
 import org.jdbi.v3.core.result.ResultBearing

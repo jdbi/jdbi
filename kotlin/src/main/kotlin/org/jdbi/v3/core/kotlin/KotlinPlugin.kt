@@ -14,6 +14,7 @@
 package org.jdbi.v3.core.kotlin
 
 import org.jdbi.v3.core.Jdbi
+import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
 import org.jdbi.v3.core.kotlin.internal.KotlinValueClassArgumentFactory
 import org.jdbi.v3.core.kotlin.internal.KotlinValueClassColumnMapperFactory
 import org.jdbi.v3.core.mapper.RowMappers
