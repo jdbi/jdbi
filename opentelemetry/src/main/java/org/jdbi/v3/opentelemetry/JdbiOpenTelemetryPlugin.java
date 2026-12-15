@@ -56,7 +56,8 @@ import org.slf4j.LoggerFactory;
  * When the statement fails, in its execution or in the reading or mapping of its results, the span status is {@code ERROR}.
  * An exception from a callback that the caller gives to {@code collectRows}, {@code reduceRows}, {@code reduceResultSet},
  * or {@code scanResultSet} also marks the span, unless a custom {@code ResultSetScanner} closes the context before it
- * records the failure.
+ * records the failure. The span of a {@code Script} is also {@code ERROR} when one of its statements fails, and so is
+ * the span of a SQL Object method that fails before its statement runs, for example on an empty {@code @BindList}.
  * An exception from other code of the caller does not mark the span, for example from the code in
  * {@code ResultIterable.forEach}, {@code collect}, {@code reduce}, {@code map}, {@code filter}, a stream operation,
  * {@code useIterator}, {@code withIterator}, or {@code Call.invoke(Function)} or {@code invoke(Consumer)}.

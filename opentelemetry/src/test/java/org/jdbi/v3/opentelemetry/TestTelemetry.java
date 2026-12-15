@@ -49,6 +49,7 @@ import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.jdbi.v3.sqlobject.SqlObjectPlugin;
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindBean;
+import org.jdbi.v3.sqlobject.customizer.BindList;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
 import org.jdbi.v3.sqlobject.statement.SqlUpdate;
 import org.jdbi.v3.sqlobject.statement.UseRowReducer;
@@ -81,6 +82,8 @@ public class TestTelemetry {
     private static final String CREATE = "create table something(id identity primary key, name varchar(50))";
     private static final String INSERT = "insert into something (id, name) values (:id, :name)";
     private static final String SELECT = "select * from something";
+    private static final String DUPLICATE_INSERTS =
+        "insert into something (id, name) values (1, 'Zebra'); insert into something (id, name) values (1, 'Duplicate')";
 
     @RegisterExtension
     JdbiExtension ext = JdbiExtension.h2();
@@ -219,6 +222,21 @@ public class TestTelemetry {
     }
 
     @Test
+    void scriptFailure() throws ReflectiveOperationException {
+        assertThat(run("scriptFailure")).isNull();
+    }
+
+    @Test
+    void separateStatementsScriptFailure() throws ReflectiveOperationException {
+        assertThat(run("separateStatementsScriptFailure")).isNull();
+    }
+
+    @Test
+    void sqlObjectFailureBeforeExecution() throws ReflectiveOperationException {
+        assertThat(run("sqlObjectFailureBeforeExecution")).isNull();
+    }
+
+    @Test
     void statementSubclass() throws ReflectiveOperationException {
         assertThat(run("statementSubclass")).isNull();
     }
@@ -239,6 +257,9 @@ public class TestTelemetry {
 
         @SqlQuery("select name from something where id = ?")
         String findNameByPosition(@Bind("id") int id);
+
+        @SqlQuery("select name from something where id in (<ids>)")
+        List<String> findNames(@BindList("ids") List<Integer> ids);
 
         @SqlUpdate(INSERT)
         void insert(@BindBean Something something);
@@ -682,6 +703,51 @@ public class TestTelemetry {
             }
 
             assertDuplicateKeyFailure(traces.getExported().get(1));
+        }
+
+        public void scriptFailure() {
+            try (var h = ext.openHandle()) {
+                h.execute(CREATE);
+                assertThatThrownBy(() -> h.createScript(DUPLICATE_INSERTS).execute())
+                    .isInstanceOf(UnableToExecuteStatementException.class);
+            }
+
+            final var spans = traces.getExported();
+            assertThat(spans).hasSize(3);
+            assertDuplicateKeyFailure(spans.get(1));
+            assertDuplicateKeyFailure(spans.get(2));
+        }
+
+        public void separateStatementsScriptFailure() {
+            try (var h = ext.openHandle()) {
+                h.execute(CREATE);
+                assertThatThrownBy(() -> h.createScript(DUPLICATE_INSERTS).executeAsSeparateStatements())
+                    .isInstanceOf(UnableToExecuteStatementException.class);
+            }
+
+            final var spans = traces.getExported();
+            assertThat(spans).hasSize(4);
+            assertDuplicateKeyFailure(spans.get(1));
+            assertThat(spans.get(2).getStatus().getStatusCode()).isEqualTo(StatusCode.UNSET);
+            assertDuplicateKeyFailure(spans.get(3));
+        }
+
+        public void sqlObjectFailureBeforeExecution() {
+            ext.getJdbi().installPlugin(new SqlObjectPlugin());
+
+            try (var h = ext.openHandle()) {
+                h.execute(CREATE);
+                final var dao = h.attach(SomethingDao.class);
+                assertThatThrownBy(() -> dao.findNames(List.of()))
+                    .isInstanceOf(IllegalArgumentException.class);
+            }
+
+            final var spans = traces.getExported();
+            assertThat(spans).hasSize(2);
+            final var failed = spans.get(1);
+            assertThat(failed.getName()).isEqualTo("SomethingDao.findNames");
+            assertThat(failed.getStatus().getStatusCode()).isEqualTo(StatusCode.ERROR);
+            assertThat(failed.getAttributes().get(ERROR_TYPE)).isEqualTo(IllegalArgumentException.class.getName());
         }
 
         public void statementSubclass() {

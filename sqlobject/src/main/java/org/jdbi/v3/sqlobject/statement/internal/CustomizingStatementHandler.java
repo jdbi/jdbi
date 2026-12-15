@@ -211,6 +211,9 @@ abstract class CustomizingStatementHandler<StatementType extends SqlStatement<St
     protected void warm(ConfigRegistry config) {}
 
     static void closeAfterFailure(SqlStatement<?> stmt, Throwable failure) {
+        if (failure instanceof Exception exception) {
+            stmt.getContext().recordFailure(exception);
+        }
         try {
             stmt.close();
         } catch (Exception closeException) {

@@ -18,13 +18,15 @@
   - New attributes: `db.system.name` (the well-known value of a known database, the product name in lowercase for
     another database, or `other_sql` if the product name is null, blank, or cannot be read), `db.query.summary`,
     and, for a failed statement, `error.type` and `db.response.status_code` (the vendor error code or the SQLSTATE).
-    A statement that fails, in its execution or in the reading or mapping of its results, also sets the span status
-    to `ERROR`, as does an exception from a callback that the caller gives to `collectRows`, `reduceRows`,
-    `reduceResultSet`, or `scanResultSet`, unless a custom `ResultSetScanner` closes the context before it records
-    the failure. An exception from other code of the caller does not set it, for example from the code in
-    `ResultIterable.forEach`, `collect`, `reduce`, `map`, `filter`, a stream operation, `useIterator`, `withIterator`,
-    or `Call.invoke(Function)` or `invoke(Consumer)`. The checks of the result shape after mapping, for example
-    `ResultIterable.one()` or `ResultIterable.collectInto(Optional)` on two rows, do not set it either.
+    A statement that fails, in its execution or in the reading or mapping of its results, also sets the span status to
+    `ERROR`, as does an exception from a callback that the caller gives to `collectRows`, `reduceRows`,
+    `reduceResultSet`, or `scanResultSet`, unless a custom `ResultSetScanner` closes the context before it records the
+    failure. A `Script` whose statement fails, and a SQL Object method that fails before its statement runs (for
+    example on an empty `@BindList`), also set it. An exception from other code of the caller does not set it, for
+    example from the code in `ResultIterable.forEach`, `collect`, `reduce`, `map`, `filter`, a stream operation,
+    `useIterator`, `withIterator`, or `Call.invoke(Function)` or `invoke(Consumer)`. The checks of the result shape
+    after mapping, for example `ResultIterable.one()` or `ResultIterable.collectInto(Optional)` on two rows, do not
+    set it either.
   - The `SQL`, `BINDING`, and `NUM_ROWS` constants are deprecated, and no span sets these attributes any more.
 - Fix Kotlin coroutine support losing the handle of the outer `Jdbi` after a suspension when `inCoroutineContext`
   scopes of two `Jdbi` instances are nested. Its statements then ran on a new handle outside its transaction. Each

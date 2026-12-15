@@ -53,8 +53,13 @@ public class Script extends SqlStatement<Script> {
      */
     public int[] execute() {
         try (Script ignored = this; Batch b = getHandle().createBatch()) {
-            getStatements().forEach(b::add);
-            return b.execute();
+            try {
+                getStatements().forEach(b::add);
+                return b.execute();
+            } catch (Exception e) {
+                getContext().recordFailure(e);
+                throw e;
+            }
         }
     }
 
@@ -63,8 +68,13 @@ public class Script extends SqlStatement<Script> {
      */
     public void executeAsSeparateStatements() {
         try (Script ignored = this) {
-            for (String s : getStatements()) {
-                getHandle().execute(s);
+            try {
+                for (String s : getStatements()) {
+                    getHandle().execute(s);
+                }
+            } catch (Exception e) {
+                getContext().recordFailure(e);
+                throw e;
             }
         }
     }
