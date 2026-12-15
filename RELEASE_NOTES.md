@@ -1,5 +1,10 @@
 # Unreleased
 
+- Fix Kotlin coroutine support losing the handle of the outer `Jdbi` after a suspension when `inCoroutineContext`
+  scopes of two `Jdbi` instances are nested. Its statements then ran on a new handle outside its transaction. Each
+  call to `inCoroutineContext(handle)` now also returns a new context element, so a later call does not change the
+  handle of an earlier element (#3063, thanks @2748109647 !)
+
 # 3.55.0
 
 - Bind and map types that are not public: a package-private bean class with public accessors, a non-public
