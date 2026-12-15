@@ -20,8 +20,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Closes a statement context that is attached to a handle for cleanup. The handle uses this type to tell attached
- * statements apart from its other cleanables. Two instances for the same context are equal, so a handle holds each
- * context at most once.
+ * statements apart from its other cleanables.
  */
 public final class AttachedStatementCleanable implements Cleanable {
 
@@ -38,16 +37,6 @@ public final class AttachedStatementCleanable implements Cleanable {
     @Override
     public void close() {
         context.close();
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        return o instanceof AttachedStatementCleanable && context == ((AttachedStatementCleanable) o).context;
-    }
-
-    @Override
-    public int hashCode() {
-        return System.identityHashCode(context);
     }
 
     @Override
