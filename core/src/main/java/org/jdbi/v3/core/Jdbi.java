@@ -396,6 +396,17 @@ public class Jdbi implements Configurable<Jdbi> {
     }
 
     /**
+     * Opens a handle for a Jdbi callback method or an on-demand extension. Statements on this handle attach to it for cleanup
+     * as {@link SqlStatements#isAttachCallbackStatementsForCleanup()} says.
+     */
+    Handle openCallbackHandle() {
+        Handle handle = open();
+        SqlStatements sqlStatements = handle.getConfig(SqlStatements.class);
+        sqlStatements.setAttachAllStatementsForCleanup(sqlStatements.isAttachCallbackStatementsForCleanup());
+        return handle;
+    }
+
+    /**
      * A convenience function which manages the lifecycle of a handle and yields it to a callback
      * for use by clients.
      *
@@ -415,10 +426,7 @@ public class Jdbi implements Configurable<Jdbi> {
             return decoratedCallback.withHandle(handleSupplier.getHandle());
         }
 
-        try (Handle h = this.open()) {
-            SqlStatements sqlStatements = h.getConfig(SqlStatements.class);
-            sqlStatements.setAttachAllStatementsForCleanup(sqlStatements.isAttachCallbackStatementsForCleanup());
-
+        try (Handle h = openCallbackHandle()) {
             handleScope.set(ConstantHandleSupplier.of(h));
             return decoratedCallback.withHandle(h);
         } finally {
