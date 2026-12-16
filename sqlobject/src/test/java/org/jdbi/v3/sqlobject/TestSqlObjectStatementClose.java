@@ -167,6 +167,16 @@ public class TestSqlObjectStatementClose {
     }
 
     @Test
+    void closingOutParametersOfSqlCallClosesContext() {
+        try (OutParameters out = dao.callTwiceForOutParameters(21)) {
+            assertThat(out.getInt("result")).isEqualTo(42);
+            assertThat(openContexts).hasSize(1);
+        }
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
     void statementThatFailsBeforeExecutionClosesContext() {
         assertThatThrownBy(() -> dao.countIds(List.of())).isInstanceOf(IllegalArgumentException.class);
 

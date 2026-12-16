@@ -15,8 +15,11 @@ package org.jdbi.v3.core.statement;
 
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -30,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
@@ -47,6 +51,7 @@ public class TestCallAndScriptClose {
         .withInitializer(H2DatabaseExtension.USERS_INITIALIZER);
 
     private final Set<StatementContext> openContexts = ConcurrentHashMap.newKeySet();
+    private final List<StatementContext> cleanedContexts = new CopyOnWriteArrayList<>();
 
     private Jdbi jdbi;
     private Handle handle;
@@ -63,11 +68,13 @@ public class TestCallAndScriptClose {
             @Override
             public void contextCleaned(StatementContext statementContext) {
                 openContexts.remove(statementContext);
+                cleanedContexts.add(statementContext);
             }
         });
         handle = jdbi.open();
         handle.execute("CREATE ALIAS IF NOT EXISTS twice FOR \"" + TestCallAndScriptClose.class.getName() + ".twice\"");
         openContexts.clear();
+        cleanedContexts.clear();
     }
 
     @AfterEach
@@ -239,6 +246,78 @@ public class TestCallAndScriptClose {
         });
 
         assertThat(result).isEqualTo(42);
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void closingOutParametersClosesContext() {
+        try (OutParameters out = createTwiceCall(handle, 21).invoke()) {
+            assertThat(out.getInt("result")).isEqualTo(42);
+            assertThat(openContexts).hasSize(1);
+        }
+
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void closingOutParametersDetachesStatementFromHandle() {
+        try (Handle h = jdbi.open()) {
+            try (OutParameters out = createTwiceCall(h, 21).attachToHandleForCleanup().invoke()) {
+                assertThat(out.getInt("result")).isEqualTo(42);
+            }
+            assertThat(openContexts).isEmpty();
+            assertThat(cleanedContexts).hasSize(1);
+        }
+
+        assertThat(cleanedContexts).hasSize(1);
+    }
+
+    @Test
+    void closingOutParametersIsIdempotent() {
+        Call call = createTwiceCall(handle, 21);
+        OutParameters out = call.invoke();
+
+        out.close();
+        out.close();
+
+        assertThat(cleanedContexts).hasSize(1);
+        assertThatCode(call::close).doesNotThrowAnyException();
+        assertThat(openContexts).isEmpty();
+    }
+
+    @Test
+    void closingOutParametersAfterCallbackDoesNothing() {
+        List<OutParameters> kept = new ArrayList<>();
+        Function<OutParameters, Integer> readResult = out -> {
+            kept.add(out);
+            return out.getInt("result");
+        };
+
+        assertThat(createTwiceCall(handle, 21).invoke(readResult)).isEqualTo(42);
+        assertThat(cleanedContexts).hasSize(1);
+
+        assertThatCode(kept.get(0)::close).doesNotThrowAnyException();
+        assertThat(cleanedContexts).hasSize(1);
+    }
+
+    @Test
+    void readingClosedOutParametersFails() {
+        OutParameters out = createTwiceCall(handle, 21).invoke();
+        out.close();
+
+        assertThatThrownBy(() -> out.getInt("result"))
+            .isInstanceOf(UnableToExecuteStatementException.class)
+            .hasMessageStartingWith("The OutParameters are closed, because the statement of their Call is closed");
+        assertThatThrownBy(() -> out.getResultSet().mapTo(Integer.class).list())
+            .isInstanceOf(UnableToExecuteStatementException.class)
+            .hasMessageStartingWith("The OutParameters are closed, because the statement of their Call is closed");
+    }
+
+    @Test
+    void readingOutParametersAfterHandleClosedFails() {
+        OutParameters out = jdbi.withHandle(h -> createTwiceCall(h, 21).invoke());
+
+        assertThatThrownBy(() -> out.getInt("result")).isInstanceOf(UnableToExecuteStatementException.class);
         assertThat(openContexts).isEmpty();
     }
 

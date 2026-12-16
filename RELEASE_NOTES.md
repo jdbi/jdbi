@@ -17,6 +17,13 @@
   `invoke(Function)`. A subclass that overrides `invoke(Function)` no longer changes `invoke()`, a subclass that
   overrides `invoke()` now also changes the callback forms, and an `invoke()` override that calls
   `super.invoke(Function)` now recurses until the stack overflows (#3072)
+- `OutParameters` is now `AutoCloseable`. Its `close()` closes the statement of its `Call` and removes the statement
+  from the handle if it is attached. It does nothing if the statement is already closed. `Call#invoke()` and
+  `@SqlCall` methods that return `OutParameters` leave the statement open until you close the `OutParameters`, so
+  close them, for example with try-with-resources. Before, only the `Call` could close the statement, and an
+  `@SqlCall` method does not give access to its `Call`, so its statement stayed open until the handle closed. A read
+  from `OutParameters` whose statement is closed throws an `UnableToExecuteStatementException` whose message starts
+  with "The OutParameters are closed, because the statement of their Call is closed" (#3072)
 
 # 3.55.0
 

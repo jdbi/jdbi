@@ -872,7 +872,8 @@ Some databases do not support all SQL types as out parameters but use a mechanis
 ===== Using OutParameters to access database return values
 
 OutParameters hold the output parameters of a stored procedure Call.
-Since they can hold result sets and cursors, OutParameters must be consumed before closing the Call that it came from.
+They read from the open statement of the Call, and they can hold result sets and cursors, so OutParameters must be consumed before the statement closes.
+Closing the OutParameters closes the statement of the Call.
 
 This is an example for a PostgreSQL stored procedure.
 PostgreSQL (and most other databases) stored procedures use `IN` parameters to pass values into the procedure and `OUT` parameters to return values.
@@ -1354,7 +1355,7 @@ Interacting with stored procedures generally involves passing values back and fo
 Jdbi uses link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] objects which are returned from the various invoke methods of the link:{jdbidocs}/core/statement/Call.html[Call^] object.
 
 When using link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] with stored procedures, the link:{jdbidocs}/core/statement/Call.html[Call^] statement *must* be managed.
-Calling link:{jdkdocs}/java.base/java/lang/AutoCloseable.html#close()[close()^] on the statement terminates the operation and release all resources.
+Calling link:{jdkdocs}/java.base/java/lang/AutoCloseable.html#close()[close()^] on the statement, or on the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] that it returned, terminates the operation and releases all resources.
 
 Closing the stream or iterator associated with an object returned by link:{jdbidocs}/core/statement/OutParameters.html#getResultSet()[OutParameters#getResultSet()^] or link:{jdbidocs}/core/statement/OutParameters.html#getRowSet(int)[OutParameters#getRowSet()^] is *not* sufficient as the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object may hold multiple result sets.
 
@@ -1403,8 +1404,9 @@ link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Cal
 // process the OutParameters within the handle callback
 String result  = jdbi.withHandle(handle -> {
     Call call = handle.createCall("{call some_procedure()}");
-    OutParameters out = call.invoke();
-    return out.getString("result");
+    try (OutParameters out = call.invoke()) {
+        return out.getString("result");
+    }
 });
 ----
 
@@ -1418,7 +1420,18 @@ String result  = jdbi.withHandle(handle -> {
 ----
 
 link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Consumer)[Call#invoke(Consumer)^] and link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Call#invoke(Function)^] close the statement after the callback runs, so the callback must not keep a reference to the OutParameters or a lazy result from them.
-link:{jdbidocs}/core/statement/Call.html#invoke()[Call#invoke()^] leaves the statement open: close it yourself, or attach it to the handle.
+link:{jdbidocs}/core/statement/Call.html#invoke()[Call#invoke()^] leaves the statement open until you close the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^].
+link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] is `AutoCloseable`, so use try-with-resources, or use one of the callback methods above:
+
+[source,java,indent=0]
+----
+try (OutParameters out = handle.createCall("{call some_procedure()}").invoke()) {
+    String result = out.getString("result");
+}
+----
+
+Closing the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] closes the statement and removes it from the handle if it is attached.
+It does nothing if the statement is already closed, and reading from closed link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] throws an link:{jdbidocs}/core/statement/UnableToExecuteStatementException.html[UnableToExecuteStatementException^].
 
 ==== Attaching statements to the handle lifecycle
 
@@ -4389,17 +4402,19 @@ link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object:
 [source,java,indent=0]
 ----
 db.useExtension(OrderDao.class, orderDao -> {
-    OutParameters outParams = orderDao.prepareOrderFromCart(cartId);
-    long orderId = outParams.getLong("orderId");
-    double orderTotal = outParams.getDouble("orderTotal");
-    ...
+    try (OutParameters outParams = orderDao.prepareOrderFromCart(cartId)) {
+        long orderId = outParams.getLong("orderId");
+        double orderTotal = outParams.getDouble("orderTotal");
+        ...
+    }
 });
 ----
 
 link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] supports <<sql-call-consumer-arguments, special arguments>> for link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] processing.
 
 A method that returns `void` or takes a consumer or function argument closes the statement when it returns.
-A method that returns link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] leaves the statement open until the handle closes.
+A method that returns link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] leaves the statement open until you close the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^].
+Close them with try-with-resources, as in the example above.
 
 ==== @SqlScript
 

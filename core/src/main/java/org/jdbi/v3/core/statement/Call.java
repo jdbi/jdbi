@@ -28,8 +28,6 @@ import java.util.function.Supplier;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.argument.Argument;
 import org.jdbi.v3.core.internal.exceptions.Sneaky;
-import org.jdbi.v3.core.result.ResultBearing;
-import org.jdbi.v3.core.result.internal.ResultSetSupplier;
 import org.jdbi.v3.core.statement.ArgumentBinder.ArgumentFactoryLocator;
 
 /**
@@ -119,9 +117,9 @@ public class Call extends SqlStatement<Call> {
     }
 
     /**
-     * Invoke the callable statement. The returned {@link OutParameters} read from the open statement, so the statement stays open.
-     * Close the call when you are done with the {@link OutParameters}, or {@link #attachToHandleForCleanup() attach it to the handle}
-     * to close it when the handle closes.
+     * Invoke the callable statement. The returned {@link OutParameters} read from the open statement, so the statement stays open
+     * until you close the {@link OutParameters}, for example with try-with-resources. {@link #invoke(Consumer)} and
+     * {@link #invoke(Function)} close the statement for you.
      *
      * @return the output parameters resulting from the invocation.
      */
@@ -136,9 +134,7 @@ public class Call extends SqlStatement<Call> {
             }
         };
 
-        final ResultBearing resultSet = ResultBearing.of(ResultSetSupplier.notClosingContext(resultSetSupplier), getContext());
-
-        OutParameters out = new OutParameters(resultSet, getContext());
+        OutParameters out = new OutParameters(resultSetSupplier, getContext());
 
         outParamArguments.forEach(outparamArgument -> {
             Supplier<Object> supplier = outparamArgument.supplier((CallableStatement) stmt);
