@@ -162,6 +162,7 @@
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestSqlObject$SubclassDao"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestSqlObject$UnimplementedDao"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestSqlObjectMethodBehavior$UselessDao"]}},
+    {"type":{"proxy":["org.jdbi.v3.sqlobject.TestSqlObjectStatementClose$Dao"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestSqlObjectTransactions$TransactionDao"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestSqlObjectTransactions$TransactionDao","org.jdbi.v3.sqlobject.transaction.Transactional"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestStatements$Doubler"]}},

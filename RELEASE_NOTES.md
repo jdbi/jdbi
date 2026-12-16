@@ -4,6 +4,26 @@
   scopes of two `Jdbi` instances are nested. Its statements then ran on a new handle outside its transaction. Each
   call to `inCoroutineContext(handle)` now also returns a new context element, so a later call does not change the
   handle of an earlier element (#3063, thanks @2748109647 !)
+- Close the statement context in `Script#execute()`, `Script#executeAsSeparateStatements()`,
+  `Call#invoke(Consumer)` and `Call#invoke(Function)`, in `@SqlScript` methods, in `@SqlCall` methods that
+  return `void` or take a `Consumer` or `Function` argument, and in `@SqlBatch` methods called with no elements.
+  A SqlObject statement method that fails, including an `@SqlBatch` method, now also closes its statement, and so
+  does a statement or batch that fails to render its SQL template. Before, these contexts stayed open, so their
+  context cleanup, for example the `jdbi.*` OpenTelemetry span, ran late or never. When `Batch#execute()` fails
+  and the close fails too, it now throws the original exception with the close exception suppressed. Behavior
+  change: a `Call#invoke(Function)` or `@SqlCall` function argument can no longer return the `OutParameters` or a
+  lazy result from them, because the statement is closed when the function returns. Use `Call#invoke()` for
+  that. `Call#invoke(Function)` and `Call#invoke(Consumer)` now call `invoke()`, and `invoke()` no longer calls
+  `invoke(Function)`. A subclass that overrides `invoke(Function)` no longer changes `invoke()`, a subclass that
+  overrides `invoke()` now also changes the callback forms, and an `invoke()` override that calls
+  `super.invoke(Function)` now recurses until the stack overflows (#3072)
+- `OutParameters` is now `AutoCloseable`. Its `close()` closes the statement of its `Call` and removes the statement
+  from the handle if it is attached. It does nothing if the statement is already closed. `Call#invoke()` and
+  `@SqlCall` methods that return `OutParameters` leave the statement open until you close the `OutParameters`, so
+  close them, for example with try-with-resources. Before, only the `Call` could close the statement, and an
+  `@SqlCall` method does not give access to its `Call`, so its statement stayed open until the handle closed. A read
+  from `OutParameters` whose statement is closed throws an `UnableToExecuteStatementException` whose message starts
+  with "The OutParameters are closed, because the statement of their Call is closed" (#3072)
 
 # 3.55.0
 

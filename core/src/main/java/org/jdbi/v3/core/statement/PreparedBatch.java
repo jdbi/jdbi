@@ -216,15 +216,15 @@ public class PreparedBatch extends SqlStatement<PreparedBatch> implements Result
             add();
         }
 
-        beforeTemplating();
-
         final StatementContext ctx = getContext();
 
-        ParsedSql parsedSql = parseSql();
-        String sql = parsedSql.getSql();
-        ParsedParameters parsedParameters = parsedSql.getParameters();
-
         try {
+            beforeTemplating();
+
+            final ParsedSql parsedSql = parseSql();
+            final String sql = parsedSql.getSql();
+            final ParsedParameters parsedParameters = parsedSql.getParameters();
+
             final SqlStatements stmtConfig = getConfig(SqlStatements.class);
             try {
                 stmt = createStatement(sql);
