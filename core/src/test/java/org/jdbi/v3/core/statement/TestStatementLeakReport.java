@@ -165,6 +165,35 @@ public class TestStatementLeakReport {
     }
 
     @Test
+    void testClosedOutParametersAreNotReported() {
+        jdbi.getConfig(Handles.class).addListener(new StrictListener());
+
+        int result = jdbi.withHandle(handle -> {
+            try (OutParameters out = createTwiceCall(handle, 21).invoke()) {
+                return out.getInt("result");
+            }
+        });
+
+        assertThat(result).isEqualTo(42);
+        assertThat(events).containsExactly("cleaned " + CALL_TWICE);
+    }
+
+    @Test
+    void testUnclosedOutParametersAreReportedAsCall() {
+        List<String> types = new CopyOnWriteArrayList<>();
+        jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+            @Override
+            public void statementLeaked(Handle handle, StatementContext statementContext) {
+                types.add(statementContext.describeJdbiStatementType());
+            }
+        });
+
+        jdbi.useHandle(handle -> createTwiceCall(handle, 21).invoke());
+
+        assertThat(types).containsExactly("Call");
+    }
+
+    @Test
     void testEmptyBatchIsNotReported() {
         jdbi.getConfig(Handles.class).addListener(new StrictListener());
 

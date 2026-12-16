@@ -104,6 +104,18 @@ public class TestSqlObjectStatementLeakReport {
     }
 
     @Test
+    void closedSqlCallOutParametersAreNotReported() {
+        int result = jdbi.withHandle(handle -> {
+            try (OutParameters out = handle.attach(Dao.class).callTwiceForOutParameters(21)) {
+                return out.getInt("result");
+            }
+        });
+
+        assertThat(result).isEqualTo(42);
+        assertThat(leaked).isEmpty();
+    }
+
+    @Test
     void onDemandScannerThatClosesOnlyTheResultSetIsReportedOnce() {
         jdbi.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(true);
 

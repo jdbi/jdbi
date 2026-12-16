@@ -49,8 +49,10 @@ public interface HandleListener {
      * reported. {@link Handle#clean()} closes attached statements without a report.
      * <br>
      * Every attached statement that the code leaves to the handle is reported, also when the code does this on purpose, for example
-     * with a lazy result that it does not read to the end, or with the {@link org.jdbi.v3.core.statement.OutParameters} of
-     * {@link org.jdbi.v3.core.statement.Call#invoke()}.
+     * with a lazy result that it does not read to the end. {@link org.jdbi.v3.core.statement.OutParameters} from
+     * {@link org.jdbi.v3.core.statement.Call#invoke()} or from an {@code @SqlCall} method keep the statement open until the code
+     * closes them, so unclosed {@code OutParameters} are reported with the statement type {@code Call}
+     * (see {@link StatementContext#describeJdbiStatementType()}). Closed {@code OutParameters} are not reported.
      * <br>
      * An exception thrown by this method does not stop the handle from closing its statements and its connection.
      * After the handle is fully closed, {@link Handle#close()} throws a {@link CloseException} that holds the exception.
