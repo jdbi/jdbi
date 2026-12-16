@@ -30,14 +30,15 @@ abstract class BaseStatement<This> implements Closeable, Configurable<This> {
 
     private final Handle handle;
     private final StatementContext ctx;
+    private boolean attachedToHandle;
 
     BaseStatement(Handle handle) {
         this.handle = handle;
         final ConfigRegistry config = handle.getConfig().createCopy();
         this.ctx = StatementContext.create(config, handle.getExtensionMethod(), getClass());
 
-        if (config.get(SqlStatements.class).isAttachAllStatementsForCleanup()) {
-            attachToHandleForCleanup(this.handle, this.ctx);
+        if (config.get(SqlStatements.class).isAttachAllStatementsForCleanup(handle)) {
+            attachToHandle();
         }
     }
 
@@ -70,17 +71,25 @@ abstract class BaseStatement<This> implements Closeable, Configurable<This> {
      */
     @Beta
     public final This attachToHandleForCleanup() {
-        attachToHandleForCleanup(this.handle, this.ctx);
+        attachToHandle();
 
         return typedThis;
     }
 
-    private static void attachToHandleForCleanup(Handle handle, StatementContext context) {
-        final Cleanable statementCleanable = context::close;
+    private void attachToHandle() {
+        if (attachedToHandle) {
+            return;
+        }
+        attachedToHandle = true;
+
+        final Cleanable statementCleanable = ctx::close;
         // make handle clean up this context if necessary
         handle.addCleanable(statementCleanable);
         // if context gets cleaned, remove the cleanable from the handle again.
-        context.addCleanable(() -> handle.removeCleanable(statementCleanable));
+        ctx.addCleanable(() -> {
+            attachedToHandle = false;
+            handle.removeCleanable(statementCleanable);
+        });
     }
 
     protected final void cleanUpForException(SQLException e) {
