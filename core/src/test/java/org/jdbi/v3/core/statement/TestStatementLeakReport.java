@@ -18,6 +18,8 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -328,6 +330,134 @@ public class TestStatementLeakReport {
         assertThat(events).containsExactlyInAnyOrder("cleaned " + SELECT_A, "cleaned " + SELECT_B);
     }
 
+    @Test
+    void testStatementAttachedAfterCloseIsNotReported() {
+        jdbi.getConfig(Handles.class).addListener(new StrictListener());
+
+        try (Handle handle = jdbi.open()) {
+            Query query = handle.createQuery(SELECT_A);
+            assertThat(query.mapTo(String.class).one()).isEqualTo("Alice");
+            query.attachToHandleForCleanup();
+        }
+
+        assertThat(events).noneMatch(event -> event.startsWith("leaked"));
+    }
+
+    @Test
+    void testStatementThatRunsAgainAfterLateAttachIsReported() {
+        jdbi.getConfig(Handles.class).addListener(new RecordingListener());
+
+        try (Handle handle = jdbi.open()) {
+            Query query = handle.createQuery(SELECT_A);
+            assertThat(query.mapTo(String.class).one()).isEqualTo("Alice");
+            query.attachToHandleForCleanup();
+            query.mapTo(String.class).iterator();
+        }
+
+        assertThat(events).filteredOn(event -> event.startsWith("leaked")).containsExactly("leaked " + SELECT_A);
+    }
+
+    @Test
+    void testStatementClosedWhileHandleClosesIsNotReported() {
+        List<StatementContext> created = new CopyOnWriteArrayList<>();
+        jdbi.getConfig(SqlStatements.class).addContextListener(new StatementContextListener() {
+            @Override
+            public void contextCreated(StatementContext statementContext) {
+                created.add(statementContext);
+            }
+        });
+        jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+            @Override
+            public void statementLeaked(Handle handle, StatementContext statementContext) {
+                events.add("leaked " + statementContext.getRawSql());
+                // closes the other leaked statement after the handle started to close, as another thread could
+                created.stream().filter(context -> context != statementContext).forEach(StatementContext::close);
+            }
+        });
+
+        jdbi.useHandle(handle -> {
+            handle.createQuery(SELECT_A).mapTo(String.class).iterator();
+            handle.createQuery(SELECT_B).mapTo(String.class).iterator();
+        });
+
+        assertThat(events).filteredOn(event -> event.startsWith("leaked")).containsExactly("leaked " + SELECT_B);
+        assertThat(events).contains("cleaned " + SELECT_A, "cleaned " + SELECT_B);
+    }
+
+    @Test
+    void testEveryListenerIsCalled() {
+        jdbi.getConfig(Handles.class).addListener(new PrefixListener("first"));
+        jdbi.getConfig(Handles.class).addListener(new PrefixListener("second"));
+
+        jdbi.useHandle(handle -> handle.createQuery(SELECT_A).mapTo(String.class).iterator());
+
+        assertThat(events).containsExactly("first " + SELECT_A, "second " + SELECT_A, "cleaned " + SELECT_A);
+    }
+
+    @Test
+    void testListenerErrorDoesNotStopClose() throws SQLException {
+        List<Handle> closedHandles = new CopyOnWriteArrayList<>();
+        jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+            @Override
+            public void statementLeaked(Handle handle, StatementContext statementContext) {
+                throw new AssertionError("leaked " + statementContext.getRawSql());
+            }
+
+            @Override
+            public void handleClosed(Handle handle) {
+                closedHandles.add(handle);
+            }
+        });
+        jdbi.getConfig(Handles.class).addListener(new PrefixListener("second"));
+
+        Handle handle = jdbi.open();
+        handle.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(true);
+        handle.createQuery(SELECT_A).mapTo(String.class).iterator();
+
+        assertThatThrownBy(handle::close)
+            .isInstanceOf(CloseException.class)
+            .cause()
+            .isInstanceOf(AssertionError.class)
+            .hasMessage("leaked " + SELECT_A);
+
+        assertThat(events).containsExactly("second " + SELECT_A, "cleaned " + SELECT_A);
+        assertThat(handle.isClean()).isTrue();
+        assertThat(handle.getConnection().isClosed()).isTrue();
+        assertThat(closedHandles).containsExactly(handle);
+    }
+
+    @Test
+    void testCreatorRecipeFindsCreatorAndKeepsNoEntries() {
+        Map<StatementContext, Throwable> creators = new ConcurrentHashMap<>();
+        List<Throwable> reportedCreators = new CopyOnWriteArrayList<>();
+        jdbi.getConfig(SqlStatements.class).addContextListener(new StatementContextListener() {
+            @Override
+            public void contextCreated(StatementContext context) {
+                creators.put(context, new Throwable("statement created here"));
+            }
+
+            @Override
+            public void contextCleaned(StatementContext context) {
+                creators.remove(context);
+            }
+        });
+        jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+            @Override
+            public void statementLeaked(Handle handle, StatementContext context) {
+                reportedCreators.add(creators.get(context));
+            }
+        });
+
+        jdbi.useHandle(handle -> {
+            assertThat(handle.createQuery(SELECT_B).mapTo(String.class).one()).isEqualTo("Bob");
+            handle.createQuery(SELECT_A).mapTo(String.class).iterator();
+        });
+
+        assertThat(reportedCreators).singleElement().satisfies(creator -> assertThat(creator.getStackTrace())
+            .anyMatch(element -> element.getMethodName().contains("testCreatorRecipeFindsCreatorAndKeepsNoEntries")));
+        assertThat(creators).isEmpty();
+    }
+
     private static Call createTwiceCall(Handle handle, int value) {
         return handle.createCall(CALL_TWICE)
             .bind("value", value)
@@ -342,6 +472,19 @@ public class TestStatementLeakReport {
         @Override
         public void statementLeaked(Handle handle, StatementContext statementContext) {
             events.add("leaked " + statementContext.getRawSql());
+        }
+    }
+
+    private class PrefixListener implements HandleListener {
+        private final String prefix;
+
+        PrefixListener(String prefix) {
+            this.prefix = prefix;
+        }
+
+        @Override
+        public void statementLeaked(Handle handle, StatementContext statementContext) {
+            events.add(prefix + " " + statementContext.getRawSql());
         }
     }
 

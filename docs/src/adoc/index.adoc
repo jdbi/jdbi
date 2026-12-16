@@ -1543,13 +1543,39 @@ jdbi.getConfig(Handles.class).addListener(new HandleListener() {
 ----
 
 * Handle close cleans up and reports attached statements only. If the code does not close a statement that is not attached, its context stays open.
-SqlObject `@SqlQuery`, `@SqlUpdate`, `@SqlCall` and `@SqlScript` methods attach their statements whatever the attach settings are, so a leak of such a statement is always reported.
+SqlObject `@SqlQuery`, `@SqlUpdate`, `@SqlBatch`, `@SqlCall` and `@SqlScript` methods attach their statements whatever the attach settings are, so a leak of such a statement is always reported.
+* A statement that closed and did not run again since is not reported, also when the code attached it after it closed.
 * Every attached statement that the code leaves to the handle is reported, also when the code does this on purpose, for example with a lazy result that it does not read to the end (such as the `findAny` example earlier in this section).
 * `OutParameters` from `Call#invoke()` or from an `@SqlCall` method keep their statement open until the code closes them, so the handle reports `OutParameters` that are not closed. The statement type of such a report is `Call` (`StatementContext#describeJdbiStatementType()`). Close the `OutParameters`, for example with try-with-resources, and the handle does not report them.
-* A listener that throws an exception does not stop the cleanup. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. If closing the connection fails, or if the handle still has an open transaction (see the `forceEndTransactions` setting of link:{jdbidocs}/core/Handles.html[Handles^]), `close()` throws that `CloseException` or `TransactionException` instead, with the listener exception attached as suppressed. Use a throwing listener in tests of code that closes all of its statements.
+* A listener that throws an exception or an `Error` (for example an `AssertionError`) does not stop the cleanup, and the other listeners are still called. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. If closing the connection fails, or if the handle still has an open transaction and the `forceEndTransactions` setting of link:{jdbidocs}/core/Handles.html[Handles^] is on (the default), `close()` throws that `CloseException` or `TransactionException` instead, with the listener exception attached as suppressed. Use a throwing listener in tests of code that closes all of its statements.
 * The raw SQL of a statement can contain literal values. Take care before you log it.
 * `Handle#clean()` closes attached statements without a report.
-* Jdbi does not record where a statement was created, because this is too expensive to do for every statement. To find it, record a stack trace in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCreated(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCreated^] and look it up in the `statementLeaked` method.
+* Do not create statements on the handle in the `statementLeaked` method. The connection is still open, so such a statement runs, but the handle no longer cleans up its statements: a statement that the listener does not close stays open after the handle closed.
+* Jdbi does not record where a statement was created, because this is too expensive to do for every statement. To find it, record a stack trace in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCreated(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCreated^], remove it in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCleaned(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCleaned^], and look it up in the `statementLeaked` method. Without the removal, the map holds every statement that the code ever created:
++
+[source,java,indent=0]
+----
+Map<StatementContext, Throwable> creators = new ConcurrentHashMap<>();
+jdbi.getConfig(SqlStatements.class).addContextListener(new StatementContextListener() {
+    @Override
+    public void contextCreated(StatementContext context) {
+        creators.put(context, new Throwable("statement created here"));
+    }
+
+    @Override
+    public void contextCleaned(StatementContext context) {
+        creators.remove(context);
+    }
+});
+jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+    @Override
+    public void statementLeaked(Handle handle, StatementContext context) {
+        LOG.warn("{} was not closed", context.describeJdbiStatementType(), creators.get(context));
+    }
+});
+----
++
+A statement that is not attached and that the code does not close stays in the map, because its context never closes.
 
 == Arguments
 

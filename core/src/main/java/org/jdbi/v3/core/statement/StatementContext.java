@@ -74,6 +74,8 @@ public class StatementContext implements Closeable {
     private final Type jdbiStatementType;
 
     private final Set<Cleanable> cleanables = new LinkedHashSet<>();
+    // guarded by cleanables
+    private boolean closed;
 
     private String rawSql;
     private String renderedSql;
@@ -624,9 +626,20 @@ public class StatementContext implements Closeable {
      * @param cleanable the Cleanable to clean on close
      */
     public void addCleanable(Cleanable cleanable) {
+        addCleanable(cleanable, true);
+    }
+
+    /**
+     * A statement can run again after its context closed. A cleanable for a new resource opens the context again,
+     * while a cleanable that only removes the context from its handle does not.
+     */
+    void addCleanable(Cleanable cleanable, boolean reopen) {
 
         synchronized (cleanables) {
             cleanables.add(cleanable);
+            if (reopen) {
+                closed = false;
+            }
         }
 
         notifyCleanableAdded(cleanable);
@@ -639,6 +652,7 @@ public class StatementContext implements Closeable {
             List<Cleanable> cleanablesCopy;
 
             synchronized (cleanables) {
+                closed = true;
                 if (cleanables.isEmpty()) {
                     return; // only notify that the context was cleaned.
                 }
@@ -669,6 +683,12 @@ public class StatementContext implements Closeable {
     boolean isClean() {
         synchronized (cleanables) {
             return cleanables.isEmpty();
+        }
+    }
+
+    boolean isClosed() {
+        synchronized (cleanables) {
+            return closed;
         }
     }
 

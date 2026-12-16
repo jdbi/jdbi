@@ -23,11 +23,13 @@ import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.HandleListener;
 import org.jdbi.v3.core.Handles;
 import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.result.ResultIterator;
 import org.jdbi.v3.core.statement.OutParameters;
 import org.jdbi.v3.core.statement.SqlStatements;
 import org.jdbi.v3.core.statement.StatementContext;
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.OutParameter;
+import org.jdbi.v3.sqlobject.statement.GetGeneratedKeys;
 import org.jdbi.v3.sqlobject.statement.SqlBatch;
 import org.jdbi.v3.sqlobject.statement.SqlCall;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
@@ -46,6 +48,8 @@ public class TestSqlObjectStatementLeakReport {
 
     private static final String CALL_TWICE = ":result = call twice(:value)";
     private static final String COUNT = "select count(*) from something";
+    private static final String NAMES = "select name from something order by id";
+    private static final String INSERT = "insert into something (id, name) values (:id, :name)";
 
     @RegisterExtension
     public JdbiExtension h2Extension = JdbiExtension.h2().withInitializer(TestingInitializers.something()).withPlugin(new SqlObjectPlugin());
@@ -141,6 +145,26 @@ public class TestSqlObjectStatementLeakReport {
         assertThat(leaked).isEmpty();
     }
 
+    @Test
+    void sqlQueryIteratorThatIsNotClosedIsReported() {
+        String first = jdbi.withHandle(handle -> {
+            Dao dao = handle.attach(Dao.class);
+            dao.insertTwo();
+            return dao.iterateNames().next();
+        });
+
+        assertThat(first).isEqualTo("Alice");
+        assertThat(leaked).containsExactly(NAMES);
+    }
+
+    @Test
+    void unreadSqlBatchKeysAreReported() {
+        int firstId = jdbi.withHandle(handle -> handle.attach(Dao.class).insertAllReturningIds(List.of(1, 2), List.of("Alice", "Bob")).next());
+
+        assertThat(firstId).isOne();
+        assertThat(leaked).containsExactly(INSERT);
+    }
+
     public interface Dao extends SqlObject {
         @SqlScript("insert into something (id, name) values (1, 'Alice')")
         @SqlScript("insert into something (id, name) values (2, 'Bob')")
@@ -158,7 +182,14 @@ public class TestSqlObjectStatementLeakReport {
             });
         }
 
-        @SqlBatch("insert into something (id, name) values (:id, :name)")
+        @SqlQuery(NAMES)
+        ResultIterator<String> iterateNames();
+
+        @SqlBatch(INSERT)
+        @GetGeneratedKeys("id")
+        ResultIterator<Integer> insertAllReturningIds(@Bind("id") List<Integer> ids, @Bind("name") List<String> names);
+
+        @SqlBatch(INSERT)
         int[] insertAll(@Bind("id") List<Integer> ids, @Bind("name") List<String> names);
 
         @SqlCall(CALL_TWICE)

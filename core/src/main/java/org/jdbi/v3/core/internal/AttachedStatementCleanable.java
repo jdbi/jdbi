@@ -13,6 +13,8 @@
  */
 package org.jdbi.v3.core.internal;
 
+import java.util.function.BooleanSupplier;
+
 import org.jdbi.v3.core.statement.Cleanable;
 import org.jdbi.v3.core.statement.StatementContext;
 
@@ -25,13 +27,23 @@ import static java.util.Objects.requireNonNull;
 public final class AttachedStatementCleanable implements Cleanable {
 
     private final StatementContext context;
+    private final BooleanSupplier statementOpen;
 
-    public AttachedStatementCleanable(StatementContext context) {
+    public AttachedStatementCleanable(StatementContext context, BooleanSupplier statementOpen) {
         this.context = requireNonNull(context, "context is null");
+        this.statementOpen = requireNonNull(statementOpen, "statementOpen is null");
     }
 
     public StatementContext getContext() {
         return context;
+    }
+
+    /**
+     * Returns false if the statement closed and did not run again since, for example when another thread closed it
+     * after the handle started to close, or when it was attached after it closed.
+     */
+    public boolean isStatementOpen() {
+        return statementOpen.getAsBoolean();
     }
 
     @Override

@@ -83,14 +83,14 @@ abstract class BaseStatement<This> implements Closeable, Configurable<This> {
         }
         attachedToHandle = true;
 
-        final Cleanable statementCleanable = new AttachedStatementCleanable(ctx);
+        final Cleanable statementCleanable = new AttachedStatementCleanable(ctx, () -> !ctx.isClosed());
         // make handle clean up this context if necessary
         handle.addCleanable(statementCleanable);
         // if context gets cleaned, remove the cleanable from the handle again.
         ctx.addCleanable(() -> {
             attachedToHandle = false;
             handle.removeCleanable(statementCleanable);
-        });
+        }, false);
     }
 
     protected final void cleanUpForException(SQLException e) {

@@ -319,8 +319,8 @@ public class Handle implements Closeable, Configurable<Handle> {
         Collections.reverse(cleanablesCopy);
 
         for (Cleanable cleanable : cleanablesCopy) {
-            if (reportLeakedStatements && cleanable instanceof AttachedStatementCleanable) {
-                StatementContext context = ((AttachedStatementCleanable) cleanable).getContext();
+            if (reportLeakedStatements && cleanable instanceof AttachedStatementCleanable attached && attached.isStatementOpen()) {
+                StatementContext context = attached.getContext();
                 handleListeners.forEach(listener -> throwableSuppressor.suppressAppend(() -> listener.statementLeaked(this, context)));
             }
             throwableSuppressor.suppressAppend(cleanable::close);
