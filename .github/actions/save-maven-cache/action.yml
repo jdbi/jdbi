@@ -1,0 +1,51 @@
+---
+name: save maven cache
+description: >
+  Save a cache that setup-build restored, when no entry has that key yet: the Maven cache,
+  or with path the extra cache. Use it for the Maven cache as the last build step of one
+  job of each maven-cache value, the one that resolves the most of what the jobs of that
+  value need, and in each job that sets extra-cache-path. In a matrix job, save the Maven
+  cache from one cell only, with "if". It saves only in a push build: a pull request
+  restores the entries of its base branch, and copies of its own would push those out of
+  the repository cache quota. It runs only when the steps before it succeeded, so a failed
+  build saves no incomplete cache.
+
+inputs:
+  key:
+    description: The maven-cache-key or extra-cache-key output of setup-build.
+    required: true
+  hit:
+    description: The maven-cache-hit or extra-cache-hit output of setup-build.
+    required: true
+  path:
+    description: >
+      Empty for the Maven cache, or the extra-cache-path output of setup-build for the
+      extra cache.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # The path must be the same as in setup-build; see the comment there. The jdbi
+    # snapshots are build output, and without the removal each restore from an older entry
+    # would carry them on into the next save.
+    - name: find cache path
+      id: m2
+      if: ${{ github.event_name == 'push' && inputs.key != '' && inputs.hit != 'true' }}
+      shell: bash
+      env:
+        EXTRA_PATH: ${{ inputs.path }}
+      run: |
+        repository=$HOME/.m2/repository
+        if [ -z "$EXTRA_PATH" ]; then
+          rm -rf "$repository"/org/jdbi/*/*-SNAPSHOT
+          echo "path=$repository" >> "$GITHUB_OUTPUT"
+        else
+          echo "path=$repository/$EXTRA_PATH" >> "$GITHUB_OUTPUT"
+        fi
+
+    - uses: actions/cache/save@v6
+      if: ${{ steps.m2.outcome == 'success' }}
+      with:
+        path: ${{ steps.m2.outputs.path }}
+        key: ${{ inputs.key }}

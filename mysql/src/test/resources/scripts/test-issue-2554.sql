@@ -12,11 +12,13 @@
 -- limitations under the License.
 --
 
+-- Keep five statements so that Connector/J rewrites the batch. Rewritten batches reject
+-- statements that return result sets as of Connector/J 9.6.
 CREATE PROCEDURE QWE()
 BEGIN
 END;
 
-SELECT 1 FROM DUAL;
-SELECT 1 FROM DUAL;
-SELECT 1 FROM DUAL;
-SELECT 1 FROM DUAL;
+DROP PROCEDURE QWE;
+CREATE TEMPORARY TABLE issue2554 (id INT);
+INSERT INTO issue2554 VALUES (1);
+DROP TEMPORARY TABLE issue2554;

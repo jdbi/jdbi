@@ -21,6 +21,12 @@ permissions:
   contents: read
   checks: write
 
+# Report the cause of a failed step; see .github/scripts/run-step. The path is relative,
+# so a run step must come after actions/checkout and keep the default working-directory.
+defaults:
+  run:
+    shell: bash --noprofile --norc .github/scripts/run-step {0}
+
 jobs:
   native-build:
     runs-on: ubuntu-latest
@@ -36,9 +42,12 @@ jobs:
             distribution: 'graalvm'
           - graalvm-version: '25.0'
             distribution: 'graalvm-community'
-          - graalvm-version: '25.2'
+          # setup-graalvm looks for an Oracle GraalVM version only among the ten
+          # newest GDS artifacts for its JDK, so an old interim release stops
+          # resolving. Keep this pin on the current interim release.
+          - graalvm-version: '25.6'
             distribution: 'graalvm'
-          - graalvm-version: '25.2'
+          - graalvm-version: '25.6'
             distribution: 'graalvm-community'
 
     steps:
@@ -47,14 +56,13 @@ jobs:
           fetch-tags: true
           fetch-depth: 0
 
-      - uses: graalvm/setup-graalvm@v1
+      - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
         with:
-          version: ${{ matrix.graalvm-version }}
+          graalvm-version: ${{ matrix.graalvm-version }}
           distribution: ${{ matrix.distribution }}
-          cache: maven
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          maven-cache: native
 
       - name: build code
         id: install
@@ -63,6 +71,12 @@ jobs:
         run: |
           ./mvnw --version
           make install
+
+      - uses: ./.github/actions/save-maven-cache
+        if: ${{ matrix.graalvm-version == '25.0' && matrix.distribution == 'graalvm-community' }}
+        with:
+          key: ${{ steps.build_jdk.outputs.maven-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.maven-cache-hit }}
 
       - uses: ./.github/actions/test-report
         name: report native test failures
@@ -105,9 +119,10 @@ jobs:
             distribution: 'graalvm'
           - graalvm-version: '25.0'
             distribution: 'graalvm-community'
-          - graalvm-version: '25.2'
+          # Same interim release as native-build.
+          - graalvm-version: '25.6'
             distribution: 'graalvm'
-          - graalvm-version: '25.2'
+          - graalvm-version: '25.6'
             distribution: 'graalvm-community'
 
     # examples/native-demo is deliberately not a reactor module: it builds standalone
@@ -116,14 +131,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: graalvm/setup-graalvm@v1
+      - uses: ./.github/actions/setup-build
         name: setup build jdk
         id: build_jdk
         with:
-          version: ${{ matrix.graalvm-version }}
+          graalvm-version: ${{ matrix.graalvm-version }}
           distribution: ${{ matrix.distribution }}
-          cache: maven
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          maven-cache: demo
+          maven-cache-fallback: false
 
       - name: build native demo
         id: demo
@@ -143,7 +158,6 @@ jobs:
           set -euo pipefail
           queries=20
           if ! ./examples/native-demo/target/jdbi3-graalvm-aot-executable "$queries" > demo.log 2>&1; then
-            echo "::error::native demo exited non-zero"
             tail -50 demo.log
             exit 1
           fi
@@ -157,6 +171,12 @@ jobs:
             tail -50 demo.log
             exit 1
           fi
+
+      - uses: ./.github/actions/save-maven-cache
+        if: ${{ matrix.graalvm-version == '25.0' && matrix.distribution == 'graalvm-community' }}
+        with:
+          key: ${{ steps.build_jdk.outputs.maven-cache-key }}
+          hit: ${{ steps.build_jdk.outputs.maven-cache-hit }}
 
       - uses: actions/upload-artifact@v7
         name: upload build logs

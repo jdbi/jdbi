@@ -84,7 +84,7 @@
         <dep.mockito.version>5.23.0</dep.mockito.version>
         <dep.moshi.version>1.15.2</dep.moshi.version>
         <dep.mssql.version>13.4.0.jre11</dep.mssql.version>
-        <dep.mysql.version>9.5.0</dep.mysql.version>
+        <dep.mysql.version>9.6.0</dep.mysql.version>
         <dep.opentelemetry.version>1.60.1</dep.opentelemetry.version>
         <dep.oracle-xe.version>23.26.1.0.0</dep.oracle-xe.version>
         <dep.otj-pg-embedded.version>1.1.1</dep.otj-pg-embedded.version>

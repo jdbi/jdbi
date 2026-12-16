@@ -30,6 +30,7 @@ jobs:
       name: guava
       versions: '["33.4.8-jre", "33.3.1-jre", "33.2.1-jre"]'
       property: dep.guava.version
+      cache-path: com/google/guava
       projects: ':jdbi3-guava,:jdbi3-guice'
 
   immutables:
@@ -39,6 +40,7 @@ jobs:
       name: immutables
       versions: '["2.11.6", "2.10.1", "2.9.3"]'
       property: dep.immutables.version
+      cache-path: org/immutables
       projects: ':jdbi3-core'
 
   jackson2:
@@ -48,6 +50,7 @@ jobs:
       name: jackson2
       versions: '["2.20.2", "2.19.4", "2.18.5", "2.17.3"]'
       property: dep.jackson2.version
+      cache-path: com/fasterxml/jackson
       projects: ':jdbi3-jackson2'
 
   jodatime2:
@@ -57,6 +60,7 @@ jobs:
       name: jodatime2
       versions: '["2.13.1", "2.12.7"]'
       property: dep.joda-time.version
+      cache-path: joda-time
       projects: ':jdbi3-jodatime2'
 
   vavr:
@@ -66,6 +70,7 @@ jobs:
       name: vavr
       versions: '["0.10.6", "0.9.3"]'
       property: dep.vavr.version
+      cache-path: io/vavr
       projects: ':jdbi3-vavr'
 
   guice:
@@ -75,6 +80,7 @@ jobs:
       name: guice
       versions: '["6.0.0", "7.0.0"]'
       property: dep.guice.version
+      cache-path: com/google/inject
       projects: ':jdbi3-guice'
 
   kotlin:
@@ -84,6 +90,7 @@ jobs:
       name: kotlin
       versions: '["2.2.21", "2.1.21", "2.0.21"]'
       property: dep.kotlin.version
+      cache-path: org/jetbrains/kotlin
       projects: ':jdbi3-kotlin,:jdbi3-kotlin-sqlobject'
 
   spring:
@@ -93,6 +100,7 @@ jobs:
       name: spring
       versions: '["6.1.21", "7.0.6"]'
       property: dep.spring.version
+      cache-path: org/springframework
       projects: ':jdbi3-spring'
 
   slf4j:
@@ -102,3 +110,4 @@ jobs:
       name: slf4j
       versions: '["2.1.0-alpha1"]'
       property: dep.slf4j.version
+      cache-path: org/slf4j
