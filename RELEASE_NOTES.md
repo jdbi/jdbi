@@ -83,8 +83,6 @@
   that failed a statement, in its execution or in the reading or mapping of its results. A custom `ResultSetScanner`
   or `ResultProducer` that closes the context must record its failure first, so that the span gets the `ERROR`
   status (#3059)
-- A `PreparedBatch` whose SQL template fails to render or parse keeps its added bindings, as before, so it can run
-  them after a fix such as `define` (#3059)
 - An exception from the database metadata or from OpenTelemetry no longer fails the statement. `JdbiOpenTelemetryPlugin`
   logs it at debug level. With the no-op OpenTelemetry, the plugin does nothing (#3059)
 - A bound value whose `toString()` throws no longer fails the statement when JFR, OpenTelemetry, or an exception

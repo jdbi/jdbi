@@ -54,7 +54,8 @@ import org.slf4j.LoggerFactory;
  * has two {@code CLIENT} spans, so enable only one of them.
  * <p>
  * The span records {@code db.system.name}, and {@code db.query.text} unless {@link OpenTelemetryConfig#setIncludeQueryText(boolean)}
- * turns it off. With {@link OpenTelemetryConfig#setIncludeReturnedRows(boolean)},
+ * turns it off. The spans of a {@code Batch} and of a {@code Script}, and of a statement that fails before Jdbi renders
+ * its SQL, have no {@code db.query.text}. With {@link OpenTelemetryConfig#setIncludeReturnedRows(boolean)},
  * the span of a query, or of a statement that returns generated keys, also records {@code db.response.returned_rows}.
  * A statement from a SQL Object method sets {@code db.query.summary} to {@code Type.method}, which is also the span name.
  * Other statements use {@code db.system.name} as the span name.
@@ -70,7 +71,8 @@ import org.slf4j.LoggerFactory;
  * The checks of the result shape after mapping, for example {@code ResultIterable.one()} or
  * {@code ResultIterable.collectInto(Optional)} on two rows, do not mark the span either.
  * If a {@link SQLException} caused the failure, {@code db.response.status_code} is its vendor error code for MySQL, MariaDB,
- * Microsoft SQL Server, and Oracle (as {@code ORA-nnnnn}), and its SQLSTATE for other databases.
+ * Microsoft SQL Server, IBM Db2, and Oracle (as {@code ORA-nnnnn}), and its SQLSTATE for other databases.
+ * If the {@code SQLException} has no SQLSTATE, the status code is its vendor error code, unless that is 0.
  * {@code error.type} is the status code if there is one, else the class name of the {@code SQLException},
  * else the class name of the exception that failed the statement.
  * A {@link org.jdbi.v3.core.statement.SqlExceptionHandler} that replaces the exception does not change these values.
@@ -139,7 +141,7 @@ public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
             Map.entry("teradata", "teradata"));
 
     // The semantic conventions for these systems use the vendor error code, not the SQLSTATE, as the status code.
-    private static final Set<String> VENDOR_ERROR_CODE_SYSTEMS = Set.of("mysql", "mariadb", "microsoft.sql_server");
+    private static final Set<String> VENDOR_ERROR_CODE_SYSTEMS = Set.of("mysql", "mariadb", "microsoft.sql_server", "ibm.db2");
 
     private final Tracer tracer;
 

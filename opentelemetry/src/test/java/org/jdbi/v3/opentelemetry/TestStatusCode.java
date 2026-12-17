@@ -31,6 +31,8 @@ public class TestStatusCode {
         "microsoft.sql_server, 23000, 2627, 2627",
         "oracle.db, 23000, 1, ORA-00001",
         "oracle.db, null, 17002, ORA-17002",
+        "ibm.db2, 23505, -803, -803",
+        "ibm.db2, 23505, 0, 23505",
         "sqlite, null, 19, 19",
         "h2database, 23505, 23505, 23505",
         "h2database, null, 0, null",
