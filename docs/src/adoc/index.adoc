@@ -872,7 +872,8 @@ Some databases do not support all SQL types as out parameters but use a mechanis
 ===== Using OutParameters to access database return values
 
 OutParameters hold the output parameters of a stored procedure Call.
-Since they can hold result sets and cursors, OutParameters must be consumed before closing the Call that it came from.
+They read from the open statement of the Call, and they can hold result sets and cursors, so OutParameters must be consumed before the statement closes.
+Closing the OutParameters closes the statement of the Call.
 
 This is an example for a PostgreSQL stored procedure.
 PostgreSQL (and most other databases) stored procedures use `IN` parameters to pass values into the procedure and `OUT` parameters to return values.
@@ -1354,7 +1355,7 @@ Interacting with stored procedures generally involves passing values back and fo
 Jdbi uses link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] objects which are returned from the various invoke methods of the link:{jdbidocs}/core/statement/Call.html[Call^] object.
 
 When using link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] with stored procedures, the link:{jdbidocs}/core/statement/Call.html[Call^] statement *must* be managed.
-Calling link:{jdkdocs}/java.base/java/lang/AutoCloseable.html#close()[close()^] on the statement terminates the operation and release all resources.
+Calling link:{jdkdocs}/java.base/java/lang/AutoCloseable.html#close()[close()^] on the statement, or on the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] that it returned, terminates the operation and releases all resources.
 
 Closing the stream or iterator associated with an object returned by link:{jdbidocs}/core/statement/OutParameters.html#getResultSet()[OutParameters#getResultSet()^] or link:{jdbidocs}/core/statement/OutParameters.html#getRowSet(int)[OutParameters#getRowSet()^] is *not* sufficient as the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object may hold multiple result sets.
 
@@ -1403,8 +1404,9 @@ link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Cal
 // process the OutParameters within the handle callback
 String result  = jdbi.withHandle(handle -> {
     Call call = handle.createCall("{call some_procedure()}");
-    OutParameters out = call.invoke();
-    return out.getString("result");
+    try (OutParameters out = call.invoke()) {
+        return out.getString("result");
+    }
 });
 ----
 
@@ -1413,9 +1415,23 @@ String result  = jdbi.withHandle(handle -> {
 // use a callback method from the Call statement
 String result  = jdbi.withHandle(handle -> {
     Call call = handle.createCall("{call some_procedure()}");
-    return call.invoke(out -> out.getString("result"));
+    return call.invoke((OutParameters out) -> out.getString("result"));
 });
 ----
+
+link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Consumer)[Call#invoke(Consumer)^] and link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Call#invoke(Function)^] close the statement after the callback runs, so the callback must not keep a reference to the OutParameters or a lazy result from them.
+link:{jdbidocs}/core/statement/Call.html#invoke()[Call#invoke()^] leaves the statement open until you close the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^].
+link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] is `AutoCloseable`, so use try-with-resources, or use one of the callback methods above:
+
+[source,java,indent=0]
+----
+try (OutParameters out = handle.createCall("{call some_procedure()}").invoke()) {
+    String result = out.getString("result");
+}
+----
+
+Closing the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] closes the statement and removes it from the handle if it is attached.
+It does nothing if the statement is already closed, and reading from closed link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] throws an link:{jdbidocs}/core/statement/UnableToExecuteStatementException.html[UnableToExecuteStatementException^].
 
 ==== Attaching statements to the handle lifecycle
 
@@ -1471,8 +1487,9 @@ try (Handle handle = jdbi.open()) {
 }
 ----
 
-As a special case, any method on the Jdbi object that takes a callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]) attaches statements created in the callback by default to the handle passed into the callback.
-These handles are fully managed and will be closed when the callback exits.
+As a special case, any method on the Jdbi object that takes a callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^]) attaches statements created in the callback by default to the handle passed into the callback.
+The same applies to each method call on an link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension.
+These handles are fully managed and are closed when the callback exits. A callback that runs inside another callback uses the handle of the outer callback.
 
 [source,java,indent=0]
 ----
@@ -1483,13 +1500,13 @@ User user = jdbi.withHandle(handle ->
         .one());
 ----
 
-This behavior can be controlled through the link:{jdbidocs}/core/statement/SqlStatements.html#setAttachCallbackStatementsForCleanup(boolean)[setAttachCallbackStatementsForCleanup()^] method.
-If a callback executes a huge number of statements, it may be preferable to manage resources manually:
+This behavior can be controlled through the link:{jdbidocs}/core/statement/SqlStatements.html#setAttachCallbackStatementsForCleanup(boolean)[setAttachCallbackStatementsForCleanup()^] method on the Jdbi configuration.
+The handle of a callback gets this value as its `attachAllStatementsForCleanup` setting, so set that setting to change the behavior for one callback:
 
 [source,java,indent=0]
 ----
 jdbi.useHandle(handle -> {
-    handle.getConfig(SqlStatements.class).setAttachCallbackStatementsForCleanup(false); <1>
+    handle.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(false); <1>
 
     for (int i = 0; i < 100_000; i++) {
         try (Update update = handle.createUpdate("INSERT INTO users (id, name) VALUES (:id, :name)")) {
@@ -1505,8 +1522,60 @@ jdbi.useHandle(handle -> {
 Modifying this value only changes the setting for the current handle; it does not affect the global setting associated with the Jdbi object that created the handle.
 
 [NOTE]
-While the `attachAllStatementsForCleanup` setting affects all statements created *outside* a Jdbi callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]), *inside* these callbacks, the behavior is controlled by the `attachCallbackStatementsForCleanup` setting.
+While the `attachAllStatementsForCleanup` setting affects all statements created *outside* a Jdbi callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^] and link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension methods), *inside* these callbacks, the behavior is controlled by the `attachCallbackStatementsForCleanup` setting.
+A value of `attachAllStatementsForCleanup` that an extension method or a configuration customizer sets, or that the callback sets on its handle, takes precedence.
 The default value for the `attachAllStatementsForCleanup` is `false` while the default value for `attachCallbackStatementsForCleanup` is `true`.
+
+==== Reporting statements that the handle cleans up
+
+Attaching statements cleans up the statements that the code did not close, but it does this silently.
+To find these statements, register a link:{jdbidocs}/core/HandleListener.html[HandleListener^] that implements the link:{jdbidocs}/core/HandleListener.html#statementLeaked(org.jdbi.v3.core.Handle,org.jdbi.v3.core.statement.StatementContext)[statementLeaked^] method (Beta).
+When a handle closes, it calls this method for each attached statement that is still open, before it closes the statement:
+
+[source,java,indent=0]
+----
+jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+    @Override
+    public void statementLeaked(Handle handle, StatementContext context) {
+        LOG.warn("{} was not closed, extension method: {}", context.describeJdbiStatementType(), context.getExtensionMethod());
+    }
+});
+----
+
+* Handle close cleans up and reports attached statements only. If the code does not close a statement that is not attached, its context stays open.
+SqlObject `@SqlQuery`, `@SqlUpdate`, `@SqlBatch`, `@SqlCall` and `@SqlScript` methods attach their statements whatever the attach settings are, so a leak of such a statement is always reported.
+* A statement that closed and did not run again since is not reported, also when the code attached it after it closed.
+* Every attached statement that the code leaves to the handle is reported, also when the code does this on purpose, for example with a lazy result that it does not read to the end (such as the `findAny` example earlier in this section).
+* `OutParameters` from `Call#invoke()` or from an `@SqlCall` method keep their statement open until the code closes them, so the handle reports `OutParameters` that are not closed. The statement type of such a report is `Call` (`StatementContext#describeJdbiStatementType()`). Close the `OutParameters`, for example with try-with-resources, and the handle does not report them.
+* A listener that throws an exception or an `Error` (for example an `AssertionError`) does not stop the cleanup, and the other listeners are still called. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. If closing the connection fails, or if the handle still has an open transaction and the `forceEndTransactions` setting of link:{jdbidocs}/core/Handles.html[Handles^] is on (the default), `close()` throws that `CloseException` or `TransactionException` instead, with the listener exception attached as suppressed. Use a throwing listener in tests of code that closes all of its statements.
+* The raw SQL of a statement can contain literal values. Take care before you log it.
+* `Handle#clean()` closes attached statements without a report.
+* Do not create statements on the handle in the `statementLeaked` method. The connection is still open, so such a statement runs, but the handle no longer cleans up its statements: a statement that the listener does not close stays open after the handle closed.
+* Jdbi does not record where a statement was created, because this is too expensive to do for every statement. To find it, record a stack trace in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCreated(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCreated^], remove it in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCleaned(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCleaned^], and look it up in the `statementLeaked` method. Without the removal, the map holds every statement that the code ever created:
++
+[source,java,indent=0]
+----
+Map<StatementContext, Throwable> creators = new ConcurrentHashMap<>();
+jdbi.getConfig(SqlStatements.class).addContextListener(new StatementContextListener() {
+    @Override
+    public void contextCreated(StatementContext context) {
+        creators.put(context, new Throwable("statement created here"));
+    }
+
+    @Override
+    public void contextCleaned(StatementContext context) {
+        creators.remove(context);
+    }
+});
+jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+    @Override
+    public void statementLeaked(Handle handle, StatementContext context) {
+        LOG.warn("{} was not closed", context.describeJdbiStatementType(), creators.get(context));
+    }
+});
+----
++
+A statement that is not attached and that the code does not close stays in the map, because its context never closes.
 
 == Arguments
 
@@ -3866,7 +3935,7 @@ If this setting is `true`, then statements are attached by default.
 
 | attachCallbackStatementsForCleanup
 ^| boolean ^| `true`
-<| Similar to `attachAllStatementsForCleanup` but for statements created in any of the Jdbi callback methods (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]).
+<| Similar to `attachAllStatementsForCleanup` but for statements created in any of the Jdbi callback methods (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^]) and in link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension methods.
 
 
 | queryTimeout
@@ -4386,14 +4455,19 @@ link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object:
 [source,java,indent=0]
 ----
 db.useExtension(OrderDao.class, orderDao -> {
-    OutParameters outParams = orderDao.prepareOrderFromCart(cartId);
-    long orderId = outParams.getLong("orderId");
-    double orderTotal = outParams.getDouble("orderTotal");
-    ...
+    try (OutParameters outParams = orderDao.prepareOrderFromCart(cartId)) {
+        long orderId = outParams.getLong("orderId");
+        double orderTotal = outParams.getDouble("orderTotal");
+        ...
+    }
 });
 ----
 
 link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] supports <<sql-call-consumer-arguments, special arguments>> for link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] processing.
+
+A method that returns `void` or takes a consumer or function argument closes the statement when it returns.
+A method that returns link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] leaves the statement open until you close the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^].
+Close them with try-with-resources, as in the example above.
 
 ==== @SqlScript
 

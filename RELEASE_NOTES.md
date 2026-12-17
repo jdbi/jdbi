@@ -5,6 +5,48 @@
   call to `inCoroutineContext(handle)` now also returns a new context element, so a later call does not change the
   handle of an earlier element (#3063, thanks @2748109647 !)
 - add OSGi bundle manifests to all published modules (#2247)
+- Close the statement context in `Script#execute()`, `Script#executeAsSeparateStatements()`,
+  `Call#invoke(Consumer)` and `Call#invoke(Function)`, in `@SqlScript` methods, in `@SqlCall` methods that
+  return `void` or take a `Consumer` or `Function` argument, and in `@SqlBatch` methods called with no elements.
+  A SqlObject statement method that fails, including an `@SqlBatch` method, now also closes its statement, and so
+  does a statement or batch that fails to render its SQL template. Before, these contexts stayed open, so their
+  context cleanup, for example the `jdbi.*` OpenTelemetry span, ran late or never. When `Batch#execute()` fails
+  and the close fails too, it now throws the original exception with the close exception suppressed. Behavior
+  change: a `Call#invoke(Function)` or `@SqlCall` function argument can no longer return the `OutParameters` or a
+  lazy result from them, because the statement is closed when the function returns. Use `Call#invoke()` for
+  that. `Call#invoke(Function)` and `Call#invoke(Consumer)` now call `invoke()`, and `invoke()` no longer calls
+  `invoke(Function)`. A subclass that overrides `invoke(Function)` no longer changes `invoke()`, a subclass that
+  overrides `invoke()` now also changes the callback forms, and an `invoke()` override that calls
+  `super.invoke(Function)` now recurses until the stack overflows (#3072)
+- `OutParameters` is now `AutoCloseable`. Its `close()` closes the statement of its `Call` and removes the statement
+  from the handle if it is attached. It does nothing if the statement is already closed. `Call#invoke()` and
+  `@SqlCall` methods that return `OutParameters` leave the statement open until you close the `OutParameters`, so
+  close them, for example with try-with-resources. Before, only the `Call` could close the statement, and an
+  `@SqlCall` method does not give access to its `Call`, so its statement stayed open until the handle closed. A read
+  from `OutParameters` whose statement is closed throws an `UnableToExecuteStatementException` whose message starts
+  with "The OutParameters are closed, because the statement of their Call is closed" (#3072)
+- `Jdbi#withExtension`, `Jdbi#useExtension` and the methods of `Jdbi#onDemand` extensions now attach their statements
+  to the handle for cleanup as `Jdbi#withHandle` does, controlled by `SqlStatements#setAttachCallbackStatementsForCleanup`.
+  A statement that the extension code does not close is now closed with the handle. Behavior change: with
+  `attachAllStatementsForCleanup` set and `attachCallbackStatementsForCleanup` cleared, these calls no longer attach
+  statements that extension code creates through the handle, the same as `Jdbi#withHandle`. SqlObject `@Sql*`
+  method statements still attach. A plugin whose `customizeHandle` sets `attachAllStatementsForCleanup` on the
+  handle no longer controls these calls, because the callback value replaces it, as in `Jdbi#withHandle` (#3070)
+- A statement whose configuration inherits `attachAllStatementsForCleanup` from the `Jdbi` configuration uses the
+  value of its handle (`Handle#isAttachAllStatementsForCleanup()`), for example in the methods of `Jdbi#onDemand`
+  extensions. A value that an extension method or a configuration customizer sets still applies to its statements.
+  `attachToHandleForCleanup()` on a statement that is already attached does nothing. This fixes a SqlObject
+  statement in a Jdbi callback that was attached twice, so a `StatementContextListener#contextCleaned` listener ran
+  twice for it (#3070)
+- New `HandleListener#statementLeaked` (Beta) reports each statement that is attached to a handle for cleanup and
+  is still open when the handle closes. A listener that throws makes `Handle#close()` throw a `CloseException`
+  after the handle has closed all its resources, so tests can fail on statements that the code did not close. If
+  closing the connection fails, or if the handle has an open transaction and `Handles#setForceEndTransactions` is
+  on (the default), `Handle#close()` throws that `CloseException` or `TransactionException` instead, with the
+  listener exception attached as suppressed (#3069)
+- `Batch#execute()` with no parts closes its statement context (#3069)
+- Document that a `ResultSetScanner` passed to `ResultBearing#scanResultSet` owns the statement context and must
+  close it if it reads the result set before it returns (#3069)
 
 # 3.55.0
 

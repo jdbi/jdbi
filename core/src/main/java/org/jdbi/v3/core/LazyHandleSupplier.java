@@ -19,6 +19,7 @@ import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.extension.ExtensionContext;
 import org.jdbi.v3.core.internal.MemoizingSupplier;
 import org.jdbi.v3.core.internal.OnDemandHandleSupplier;
+import org.jdbi.v3.core.statement.SqlStatements;
 
 final class LazyHandleSupplier extends AbstractHandleSupplier implements OnDemandHandleSupplier {
 
@@ -47,7 +48,10 @@ final class LazyHandleSupplier extends AbstractHandleSupplier implements OnDeman
 
     private Handle createHandle() {
         // push the current top context into the new Jdbi
-        return jdbi.open().acceptExtensionContext(currentExtensionContext());
+        Handle handle = jdbi.open();
+        SqlStatements sqlStatements = handle.getConfig(SqlStatements.class);
+        sqlStatements.setAttachAllStatementsForCleanup(sqlStatements.isAttachCallbackStatementsForCleanup());
+        return handle.acceptExtensionContext(currentExtensionContext());
     }
 
     @Override
