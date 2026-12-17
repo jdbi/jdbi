@@ -121,7 +121,6 @@ public abstract class JdbiExtension implements BeforeAllCallback, AfterAllCallba
      * @return A {@link JdbiExtension} connected to an external postgres data source.
      * @see JdbiExternalPostgresExtension
      */
-    @SuppressWarnings("PMD.UseObjectForClearerAPI")
     public static JdbiExtension externalPostgres(@Nonnull String hostname,
         @Nullable Integer port,
         @Nonnull String database,

@@ -79,7 +79,7 @@ public abstract class JdbiRule extends ExternalResource {
      * Create a JdbiRule using an external PostgreSQL instance.
      * Your project must depend on the {@code postgresql} driver artifact.
      */
-    public static JdbiRule externalPostgres(final String hostname, final Integer port, // NOPMD
+    public static JdbiRule externalPostgres(final String hostname, final Integer port,
             final String username, String password, String database) {
         return new ExternalPostgresJdbiRule(hostname, port, username, password, database);
     }

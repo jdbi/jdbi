@@ -18,7 +18,7 @@
     xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd"
     xsi:noNamespaceSchemaLocation="https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
 
-    <!-- PMD 7.12.0 - 4/2/2025 -->
+    <!-- PMD 7.30.0 - 12/17/2026 -->
 
     <description>custom rules for jdbi</description>
 
@@ -140,5 +140,13 @@
 
     <rule ref="category/java/bestpractices.xml/ImplicitFunctionalInterface">
         <priority>5</priority>
+    </rule>
+
+    <!-- PMD 7.26 changed the way it calculates deeply nested if statements. Increase to 4 to match our current usage -->
+    <rule ref="category/java/design.xml/AvoidDeeplyNestedIfStmts">
+        <priority>3</priority>
+        <properties>
+            <property name="problemDepth" value="4" />
+        </properties>
     </rule>
 </ruleset>
