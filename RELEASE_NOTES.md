@@ -46,6 +46,8 @@
 - `Batch#execute()` with no parts closes its statement context (#3069)
 - Document that a `ResultSetScanner` passed to `ResultBearing#scanResultSet` owns the statement context and must
   close it if it reads the result set before it returns (#3069)
+- Update Apache FreeMarker to 2.3.35 to address CVE-2026-84939 (Dependabot alert #46)
+- Update Google Guava to 33.7.2-jre to address CVE-2026-102554 (Dependabot alert #48)
 
 # 3.55.0
 
