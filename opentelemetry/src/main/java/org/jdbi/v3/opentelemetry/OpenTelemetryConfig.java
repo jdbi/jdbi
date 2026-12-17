@@ -21,12 +21,38 @@ import org.jdbi.v3.meta.Alpha;
  */
 @Alpha
 public final class OpenTelemetryConfig implements JdbiConfig<OpenTelemetryConfig> {
+    private volatile boolean includeQueryText = true;
     private volatile boolean includeReturnedRows;
 
     public OpenTelemetryConfig() {}
 
     private OpenTelemetryConfig(final OpenTelemetryConfig that) {
+        this.includeQueryText = that.getIncludeQueryText();
         this.includeReturnedRows = that.getIncludeReturnedRows();
+    }
+
+    /**
+     * Whether spans record {@code db.query.text}.
+     *
+     * @return true if spans record the SQL text
+     * @see #setIncludeQueryText(boolean)
+     */
+    public boolean getIncludeQueryText() {
+        return includeQueryText;
+    }
+
+    /**
+     * Set whether spans record {@code db.query.text}, the rendered SQL. The default is true.
+     * Jdbi does not sanitize the SQL text, so it contains the literals of the SQL and the values that {@code @Define}
+     * or {@code define()} adds to it. The semantic conventions say that a span should not record such text by default.
+     * Set this to false if the SQL text can contain personal data or secrets.
+     *
+     * @param includeQueryText true to record the SQL text
+     * @return this
+     */
+    public OpenTelemetryConfig setIncludeQueryText(final boolean includeQueryText) {
+        this.includeQueryText = includeQueryText;
+        return this;
     }
 
     /**

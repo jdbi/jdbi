@@ -53,7 +53,8 @@ import org.slf4j.LoggerFactory;
  * If a JDBC-level instrumentation, for example the OpenTelemetry Java agent, also traces the driver, each statement
  * has two {@code CLIENT} spans, so enable only one of them.
  * <p>
- * The span records {@code db.system.name} and {@code db.query.text}. With {@link OpenTelemetryConfig#setIncludeReturnedRows(boolean)},
+ * The span records {@code db.system.name}, and {@code db.query.text} unless {@link OpenTelemetryConfig#setIncludeQueryText(boolean)}
+ * turns it off. With {@link OpenTelemetryConfig#setIncludeReturnedRows(boolean)},
  * the span of a query, or of a statement that returns generated keys, also records {@code db.response.returned_rows}.
  * A statement from a SQL Object method sets {@code db.query.summary} to {@code Type.method}, which is also the span name.
  * Other statements use {@code db.system.name} as the span name.
@@ -260,12 +261,13 @@ public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
             }
             recordFailure(span, system, ctx.getFailure());
             final var stmtConfig = ctx.getConfig(SqlStatements.class);
+            final var otelConfig = ctx.getConfig(OpenTelemetryConfig.class);
             final String renderedSql = ctx.getRenderedSql();
-            if (renderedSql != null) {
+            if (otelConfig.getIncludeQueryText() && renderedSql != null) {
                 span.setAttribute(DB_QUERY_TEXT, renderedSql.substring(0,
                         Math.min(renderedSql.length(), stmtConfig.getJfrSqlMaxLength())));
             }
-            if (ctx.getConfig(OpenTelemetryConfig.class).getIncludeReturnedRows()
+            if (otelConfig.getIncludeReturnedRows()
                     && (isStatementType(ctx, Query.class) || ctx.isReturningGeneratedKeys())) {
                 span.setAttribute(DB_RESPONSE_RETURNED_ROWS, ctx.getMappedRows());
             }

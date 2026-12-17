@@ -157,6 +157,11 @@ public class TestTelemetry {
     }
 
     @Test
+    void queryTextExcluded() throws ReflectiveOperationException {
+        assertThat(run("queryTextExcluded")).isNull();
+    }
+
+    @Test
     void bindingsExcludedByDefault() throws ReflectiveOperationException {
         assertThat(run("bindingsExcludedByDefault")).isNull();
     }
@@ -489,6 +494,32 @@ public class TestTelemetry {
                 .containsExactly(CREATE.substring(0, 10), INSERT.substring(0, 10));
             assertThat(parameters(spans.get(1)))
                 .containsEntry(DB_QUERY_PARAMETER_PREFIX + "name", "abcdefghijk…");
+        }
+
+        public void queryTextExcluded() {
+            ext.getJdbi().getConfig(OpenTelemetryConfig.class).setIncludeQueryText(false);
+
+            try (var h = ext.openHandle()) {
+                h.execute(CREATE);
+                insertSomething(h, 1, "Zebra");
+                assertThat(h.createQuery("select name from <table>")
+                    .define("table", "something")
+                    .mapTo(String.class)
+                    .list())
+                    .containsExactly("Zebra");
+            }
+
+            jfrEvents.awaitEvents();
+            assertThat(extractEventProperties())
+                .extracting(e -> e.get("sql"))
+                .containsExactly(CREATE, INSERT, "select name from something");
+
+            assertThat(traces.getExported())
+                .hasSize(3)
+                .allSatisfy(sd -> {
+                    assertThat(sd.getAttributes().get(DB_SYSTEM_NAME)).isEqualTo("h2database");
+                    assertThat(sd.getAttributes().get(DB_QUERY_TEXT)).isNull();
+                });
         }
 
         public void bindingsExcludedByDefault() {

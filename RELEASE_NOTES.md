@@ -10,7 +10,8 @@
     Java agent, also traces the driver, each statement now has two `CLIENT` spans, so enable only one of them.
   - The span name is the SQL Object `Type.method` or the `db.system.name` (for example `postgresql`), not
     `jdbi.<StatementType>`.
-  - `sql` is now `db.query.text`.
+  - `sql` is now `db.query.text`. Jdbi does not sanitize it, so it contains the literals of the SQL and the values
+    that `@Define` or `define()` adds. `OpenTelemetryConfig.setIncludeQueryText(false)` keeps it out of spans.
   - `binding` is now one `db.query.parameter.<key>` attribute for each parameter of the SQL. The key is the parameter
     name, or the 0-based position of a positional parameter. Batches do not have these attributes. The span asks the
     argument finders again when it ends, so a recorded value can differ from the value that Jdbi sent to the database.
