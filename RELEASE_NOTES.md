@@ -37,6 +37,15 @@
   `attachToHandleForCleanup()` on a statement that is already attached does nothing. This fixes a SqlObject
   statement in a Jdbi callback that was attached twice, so a `StatementContextListener#contextCleaned` listener ran
   twice for it (#3070)
+- New `HandleListener#statementLeaked` (Beta) reports each statement that is attached to a handle for cleanup and
+  is still open when the handle closes. A listener that throws makes `Handle#close()` throw a `CloseException`
+  after the handle has closed all its resources, so tests can fail on statements that the code did not close. If
+  closing the connection fails, or if the handle has an open transaction and `Handles#setForceEndTransactions` is
+  on (the default), `Handle#close()` throws that `CloseException` or `TransactionException` instead, with the
+  listener exception attached as suppressed (#3069)
+- `Batch#execute()` with no parts closes its statement context (#3069)
+- Document that a `ResultSetScanner` passed to `ResultBearing#scanResultSet` owns the statement context and must
+  close it if it reads the result set before it returns (#3069)
 
 # 3.55.0
 
