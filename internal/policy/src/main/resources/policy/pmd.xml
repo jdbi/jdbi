@@ -61,6 +61,7 @@
         <exclude name="UselessParentheses"/>
         <exclude name="UseExplicitTypes" />
         <exclude name="TypeParameterNamingConventions" />
+        <exclude name="LocalVariableDeclarationShouldBeAtStartOfBlock" />
     </rule>
 
     <rule ref="category/java/design.xml">
