@@ -20,6 +20,8 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 
@@ -43,8 +45,13 @@ class OSGiManifestTest {
     }
 
     @Test
+    void declaredModulesMatchTheBom() throws Exception {
+        assertThat(jdbiModulesIn("pom.xml")).containsExactlyElementsOf(jdbiModulesIn("../bom/pom.xml"));
+    }
+
+    @Test
     void everyDeclaredModuleProducedABundle() throws Exception {
-        assertThat(jdbiBundlesOnClasspath()).hasSize(declaredJdbiTestDependencyCount());
+        assertThat(jdbiBundlesOnClasspath()).hasSameSizeAs(jdbiModulesIn("pom.xml"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -78,23 +85,17 @@ class OSGiManifestTest {
         return bundles;
     }
 
-    // read from this module's own pom.xml so the expected count never drifts from the actual dependency list
-    private static int declaredJdbiTestDependencyCount() throws Exception {
-        var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File("pom.xml"));
+    private static Set<String> jdbiModulesIn(String pom) throws Exception {
+        var doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File(pom));
         NodeList dependencies = doc.getElementsByTagName("dependency");
-        int count = 0;
+        Set<String> modules = new TreeSet<>();
         for (int i = 0; i < dependencies.getLength(); i++) {
             Element dependency = (Element) dependencies.item(i);
-            if ("org.jdbi".equals(childText(dependency, "groupId"))
-                    && childText(dependency, "artifactId").startsWith("jdbi3-")) {
-                count++;
+            String artifactId = dependency.getElementsByTagName("artifactId").item(0).getTextContent();
+            if (artifactId.startsWith("jdbi3-")) {
+                modules.add(artifactId);
             }
         }
-        return count;
-    }
-
-    private static String childText(Element parent, String tagName) {
-        NodeList nodes = parent.getElementsByTagName(tagName);
-        return nodes.getLength() > 0 ? nodes.item(0).getTextContent() : "";
+        return modules;
     }
 }
