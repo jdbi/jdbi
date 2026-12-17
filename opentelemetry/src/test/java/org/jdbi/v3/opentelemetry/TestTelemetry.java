@@ -50,6 +50,7 @@ import org.jdbi.v3.sqlobject.SqlObjectPlugin;
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindBean;
 import org.jdbi.v3.sqlobject.customizer.BindList;
+import org.jdbi.v3.sqlobject.statement.SqlBatch;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
 import org.jdbi.v3.sqlobject.statement.SqlUpdate;
 import org.jdbi.v3.sqlobject.statement.UseRowReducer;
@@ -252,6 +253,11 @@ public class TestTelemetry {
     }
 
     @Test
+    void batchSummary() throws ReflectiveOperationException {
+        assertThat(run("batchSummary")).isNull();
+    }
+
+    @Test
     void sqlObjectParameters() throws ReflectiveOperationException {
         assertThat(run("sqlObjectParameters")).isNull();
     }
@@ -268,6 +274,9 @@ public class TestTelemetry {
 
         @SqlUpdate(INSERT)
         void insert(@BindBean Something something);
+
+        @SqlBatch(INSERT)
+        void insertAll(@BindBean List<Something> somethings);
 
         @SqlQuery(SELECT)
         @UseRowReducer(NameReducer.class)
@@ -827,6 +836,35 @@ public class TestTelemetry {
             assertThat(query.getName()).isEqualTo("SomethingDao.findName");
             assertThat(query.getAttributes().get(DB_QUERY_SUMMARY)).isEqualTo("SomethingDao.findName");
             assertThat(query.getAttributes().get(DB_RESPONSE_RETURNED_ROWS)).isEqualTo(1L);
+        }
+
+        public void batchSummary() {
+            ext.getJdbi().installPlugin(new SqlObjectPlugin());
+
+            try (var h = ext.openHandle()) {
+                h.execute(CREATE);
+                h.createBatch()
+                    .add("insert into something (id, name) values (1, 'Zebra')")
+                    .add("insert into something (id, name) values (2, 'Bananas')")
+                    .execute();
+                h.prepareBatch(INSERT)
+                    .bind("id", 3).bind("name", "Apple").add()
+                    .bind("id", 4).bind("name", "Cherry").add()
+                    .execute();
+                h.attach(SomethingDao.class).insertAll(List.of(new Something(5, "Kiwi"), new Something(6, "Lime")));
+                h.createScript("insert into something (id, name) values (7, 'Mango'); delete from something where id = 7")
+                    .execute();
+            }
+
+            assertThat(traces.getExported())
+                .extracting(SpanData::getName, SpanData::getKind, sd -> sd.getAttributes().get(DB_QUERY_SUMMARY))
+                .containsExactly(
+                    tuple("h2database", SpanKind.CLIENT, null),
+                    tuple("BATCH", SpanKind.CLIENT, "BATCH"),
+                    tuple("BATCH", SpanKind.CLIENT, "BATCH"),
+                    tuple("BATCH SomethingDao.insertAll", SpanKind.CLIENT, "BATCH SomethingDao.insertAll"),
+                    tuple("h2database", SpanKind.INTERNAL, null),
+                    tuple("BATCH", SpanKind.CLIENT, "BATCH"));
         }
 
         public void sqlObjectParameters() {

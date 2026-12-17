@@ -9,7 +9,8 @@
     separate statements have their own `CLIENT` spans. If a JDBC-level instrumentation, for example the OpenTelemetry
     Java agent, also traces the driver, each statement now has two `CLIENT` spans, so enable only one of them.
   - The span name is the SQL Object `Type.method` or the `db.system.name` (for example `postgresql`), not
-    `jdbi.<StatementType>`.
+    `jdbi.<StatementType>`. The span of a `Batch` or a `PreparedBatch` has the name and the `db.query.summary`
+    `BATCH Type.method` (for example from `@SqlBatch`), or `BATCH` outside a SQL Object method.
   - `sql` is now `db.query.text`. Jdbi does not sanitize it, so it contains the literals of the SQL and the values
     that `@Define` or `define()` adds. `OpenTelemetryConfig.setIncludeQueryText(false)` keeps it out of spans.
   - `binding` is now one `db.query.parameter.<key>` attribute for each parameter of the SQL. The key is the parameter

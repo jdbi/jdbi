@@ -57,8 +57,9 @@ import org.slf4j.LoggerFactory;
  * turns it off. The spans of a {@code Batch} and of a {@code Script}, and of a statement that fails before Jdbi renders
  * its SQL, have no {@code db.query.text}. With {@link OpenTelemetryConfig#setIncludeReturnedRows(boolean)},
  * the span of a query, or of a statement that returns generated keys, also records {@code db.response.returned_rows}.
- * A statement from a SQL Object method sets {@code db.query.summary} to {@code Type.method}, which is also the span name.
- * Other statements use {@code db.system.name} as the span name.
+ * A statement from a SQL Object method sets {@code db.query.summary} to {@code Type.method}. A {@code Batch} or a
+ * {@code PreparedBatch} sets it to {@code BATCH Type.method}, or to {@code BATCH} outside a SQL Object method.
+ * The summary is also the span name. Other statements use {@code db.system.name} as the span name.
  * <p>
  * When the statement fails, in its execution or in the reading or mapping of its results, the span status is {@code ERROR}.
  * An exception from a callback that the caller gives to {@code collectRows}, {@code reduceRows}, {@code reduceResultSet},
@@ -116,6 +117,7 @@ public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
     static final AttributeKey<String> ERROR_TYPE = AttributeKey.stringKey("error.type");
 
     static final String OTHER_SQL = "other_sql";
+    private static final String BATCH = "BATCH";
 
     private static final Logger LOG = LoggerFactory.getLogger(JdbiOpenTelemetryPlugin.class);
     private static final String INSTRUMENTATION_NAME = "jdbi";
@@ -247,7 +249,7 @@ public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
         }
 
         private Span startSpan(final StatementContext ctx, final String system) {
-            final String summary = querySummary(ctx.getExtensionMethod());
+            final String summary = querySummary(ctx);
             final var spanBuilder = tracer.spanBuilder(summary == null ? system : summary)
                     .setSpanKind(isStatementType(ctx, Script.class) ? SpanKind.INTERNAL : SpanKind.CLIENT)
                     .setAttribute(DB_SYSTEM_NAME, system);
@@ -325,11 +327,15 @@ public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
             return system;
         }
 
-        private String querySummary(final ExtensionMethod extensionMethod) {
-            if (extensionMethod == null) {
-                return null;
+        private String querySummary(final StatementContext ctx) {
+            final ExtensionMethod extensionMethod = ctx.getExtensionMethod();
+            final String method = extensionMethod == null
+                    ? null
+                    : extensionMethod.getType().getSimpleName() + "." + extensionMethod.getMethod().getName();
+            if (isStatementType(ctx, Batch.class) || isStatementType(ctx, PreparedBatch.class)) {
+                return method == null ? BATCH : BATCH + " " + method;
             }
-            return extensionMethod.getType().getSimpleName() + "." + extensionMethod.getMethod().getName();
+            return method;
         }
     }
 }
