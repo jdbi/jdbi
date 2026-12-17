@@ -713,7 +713,10 @@ public class TestTelemetry {
             }
 
             final var spans = traces.getExported();
-            assertThat(spans).hasSize(3);
+            assertThat(spans)
+                .extracting(SpanData::getKind)
+                .containsExactly(SpanKind.CLIENT, SpanKind.INTERNAL, SpanKind.CLIENT);
+            assertOneFailedClientSpan(spans);
             assertDuplicateKeyFailure(spans.get(1));
             assertDuplicateKeyFailure(spans.get(2));
         }
@@ -726,7 +729,10 @@ public class TestTelemetry {
             }
 
             final var spans = traces.getExported();
-            assertThat(spans).hasSize(4);
+            assertThat(spans)
+                .extracting(SpanData::getKind)
+                .containsExactly(SpanKind.CLIENT, SpanKind.INTERNAL, SpanKind.CLIENT, SpanKind.CLIENT);
+            assertOneFailedClientSpan(spans);
             assertDuplicateKeyFailure(spans.get(1));
             assertThat(spans.get(2).getStatus().getStatusCode()).isEqualTo(StatusCode.UNSET);
             assertDuplicateKeyFailure(spans.get(3));
@@ -760,6 +766,12 @@ public class TestTelemetry {
             }
 
             assertThat(traces.getExported().get(2).getAttributes().get(DB_RESPONSE_RETURNED_ROWS)).isEqualTo(1L);
+        }
+
+        private void assertOneFailedClientSpan(final List<SpanData> spans) {
+            assertThat(spans)
+                .filteredOn(sd -> sd.getKind() == SpanKind.CLIENT && sd.getStatus().getStatusCode() == StatusCode.ERROR)
+                .hasSize(1);
         }
 
         private void assertDuplicateKeyFailure(final SpanData failed) {

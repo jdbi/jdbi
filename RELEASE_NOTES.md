@@ -5,7 +5,9 @@
 - **Breaking change**: `JdbiOpenTelemetryPlugin` spans now follow the OpenTelemetry database client span semantic
   conventions. No setting restores the old span names or attributes. Update dashboards, queries, and alerts that use
   the old names (#3059):
-  - The span kind is `CLIENT`, not `INTERNAL`.
+  - The span kind is `CLIENT`, not `INTERNAL`. The span of a `Script` is `INTERNAL`, because its `Batch` or its
+    separate statements have their own `CLIENT` spans. If a JDBC-level instrumentation, for example the OpenTelemetry
+    Java agent, also traces the driver, each statement now has two `CLIENT` spans, so enable only one of them.
   - The span name is the SQL Object `Type.method` or the `db.system.name` (for example `postgresql`), not
     `jdbi.<StatementType>`.
   - `sql` is now `db.query.text`.

@@ -37,6 +37,7 @@ import org.jdbi.v3.core.spi.JdbiPlugin;
 import org.jdbi.v3.core.statement.Batch;
 import org.jdbi.v3.core.statement.PreparedBatch;
 import org.jdbi.v3.core.statement.Query;
+import org.jdbi.v3.core.statement.Script;
 import org.jdbi.v3.core.statement.SqlStatements;
 import org.jdbi.v3.core.statement.StatementContext;
 import org.jdbi.v3.core.statement.StatementContextListener;
@@ -47,6 +48,10 @@ import org.slf4j.LoggerFactory;
  * Enable OpenTelemetry support.
  * Emits a {@code CLIENT} span for every statement executed by Jdbi, with the attributes of the
  * <a href="https://opentelemetry.io/docs/specs/semconv/db/database-spans/">database client span semantic conventions</a>.
+ * A {@code Script} sends its statements as a {@code Batch} or as separate statements, which have their own spans,
+ * so the span of the {@code Script} is {@code INTERNAL}.
+ * If a JDBC-level instrumentation, for example the OpenTelemetry Java agent, also traces the driver, each statement
+ * has two {@code CLIENT} spans, so enable only one of them.
  * <p>
  * The span records {@code db.system.name} and {@code db.query.text}. With {@link OpenTelemetryConfig#setIncludeReturnedRows(boolean)},
  * the span of a query, or of a statement that returns generated keys, also records {@code db.response.returned_rows}.
@@ -209,7 +214,7 @@ public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
             final String system = dbSystemName(ctx.getConnection());
             final Span span;
             try {
-                span = startSpan(system, querySummary(ctx.getExtensionMethod()));
+                span = startSpan(ctx, system);
             } catch (Exception e) {
                 LOG.debug("Cannot start the trace span of a statement", e);
                 return;
@@ -238,9 +243,10 @@ public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
             });
         }
 
-        private Span startSpan(final String system, final String summary) {
+        private Span startSpan(final StatementContext ctx, final String system) {
+            final String summary = querySummary(ctx.getExtensionMethod());
             final var spanBuilder = tracer.spanBuilder(summary == null ? system : summary)
-                    .setSpanKind(SpanKind.CLIENT)
+                    .setSpanKind(isStatementType(ctx, Script.class) ? SpanKind.INTERNAL : SpanKind.CLIENT)
                     .setAttribute(DB_SYSTEM_NAME, system);
             if (summary != null) {
                 spanBuilder.setAttribute(DB_QUERY_SUMMARY, summary);
