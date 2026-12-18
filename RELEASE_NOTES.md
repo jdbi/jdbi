@@ -1,5 +1,20 @@
 # Unreleased
 
+- **Breaking change**: JFR events and OpenTelemetry spans no longer record bound values by default, because they often
+  contain personal data or secrets. To restore them, call `SqlStatements.setIncludeBindingsInTelemetry(true)` (#3059)
+- **Breaking change**: `JdbiOpenTelemetryPlugin` spans now follow the OpenTelemetry database client span semantic
+  conventions. No setting restores the old span names or attributes, so update dashboards, queries, and alerts that
+  use them. The "OpenTelemetry Tracing" section of the user guide describes the new spans (#3059):
+  - The span kind is `CLIENT`, not `INTERNAL`, except for the span of a `Script`. If a JDBC-level instrumentation,
+    for example the OpenTelemetry Java agent, also traces the driver, enable only one of them.
+  - The span name is the SQL Object `Type.method`, `BATCH Type.method` for a batch, or the `db.system.name`, not
+    `jdbi.<StatementType>`.
+  - `sql` is now `db.query.text`, which `OpenTelemetryConfig.setIncludeQueryText(false)` turns off. `binding` is now
+    one `db.query.parameter.<key>` attribute for each parameter. `rows` is now `db.response.returned_rows`, which is
+    opt-in with `OpenTelemetryConfig.setIncludeReturnedRows(true)`.
+  - New attributes: `db.system.name`, `db.query.summary`, and, for a failed statement, `error.type` and
+    `db.response.status_code`. A failed statement sets the span status to `ERROR`.
+  - The `SQL`, `BINDING`, and `NUM_ROWS` constants are deprecated, and no span sets these attributes any more.
 - Fix Kotlin coroutine support losing the handle of the outer `Jdbi` after a suspension when `inCoroutineContext`
   scopes of two `Jdbi` instances are nested. Its statements then ran on a new handle outside its transaction. Each
   call to `inCoroutineContext(handle)` now also returns a new context element, so a later call does not change the
@@ -9,7 +24,7 @@
   return `void` or take a `Consumer` or `Function` argument, and in `@SqlBatch` methods called with no elements.
   A SqlObject statement method that fails, including an `@SqlBatch` method, now also closes its statement, and so
   does a statement or batch that fails to render its SQL template. Before, these contexts stayed open, so their
-  context cleanup, for example the `jdbi.*` OpenTelemetry span, ran late or never. When `Batch#execute()` fails
+  context cleanup, for example the OpenTelemetry span, ran late or never. When `Batch#execute()` fails
   and the close fails too, it now throws the original exception with the close exception suppressed. Behavior
   change: a `Call#invoke(Function)` or `@SqlCall` function argument can no longer return the `OutParameters` or a
   lazy result from them, because the statement is closed when the function returns. Use `Call#invoke()` for
@@ -46,6 +61,17 @@
 - `Batch#execute()` with no parts closes its statement context (#3069)
 - Document that a `ResultSetScanner` passed to `ResultBearing#scanResultSet` owns the statement context and must
   close it if it reads the result set before it returns (#3069)
+- Add `Binding.describeArguments` (alpha) to get a description of the argument of each parameter of the SQL (#3059)
+- Add `OpenTelemetryConfig` (alpha) to configure the spans of `JdbiOpenTelemetryPlugin` (#3059)
+- Add `StatementContext.getFailure` and `StatementContext.recordFailure` (alpha) to get and record the first exception
+  or error that failed a statement. A custom `ResultSetScanner` or `ResultProducer` that closes the context must
+  record its failure first, so that the span gets the `ERROR` status (#3059)
+- An exception from the database metadata or from OpenTelemetry no longer fails the statement. `JdbiOpenTelemetryPlugin`
+  logs it at debug level. With the no-op OpenTelemetry, the plugin does nothing (#3059)
+- A bound value whose `toString()` throws no longer fails the statement when JFR, OpenTelemetry, or an exception
+  message describes it. The description shows a placeholder for that value (#3059)
+- Fix the `rowsMapped` field of the `jdbi.statement` JFR event, which was 0 for `reduceRows`, `reduceResultSet`,
+  `collectRows`, and `@UseRowReducer` methods. It now counts the rows that they read (#3059)
 
 # 3.55.0
 
