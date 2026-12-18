@@ -142,8 +142,9 @@ jobs:
 
       - name: build native demo
         id: demo
+        # output.format renders the PMD report without a site, so that it resolves no site descriptor from Central.
         env:
-          MAVEN_ARGS: "-B -ff"
+          MAVEN_ARGS: "-B -ff -Doutput.format=xhtml"
         run: ./mvnw -f examples/native-demo/pom.xml clean verify
 
       - name: run native demo
