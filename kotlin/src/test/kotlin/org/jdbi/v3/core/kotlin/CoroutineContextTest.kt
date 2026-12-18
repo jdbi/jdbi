@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.newSingleThreadContext
@@ -26,6 +27,7 @@ import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
 import org.jdbi.v3.core.Handle
 import org.jdbi.v3.core.Jdbi
+import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
 import org.jdbi.v3.testing.junit5.JdbiExtension
 import org.jdbi.v3.testing.junit5.internal.JdbiExtensionInitializers
 import org.junit.jupiter.api.BeforeEach
@@ -33,12 +35,18 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.lang.Boolean.TRUE
 import java.util.concurrent.ArrayBlockingQueue
+import kotlin.coroutines.CoroutineContext
 
 class CoroutineContextTest {
 
     @RegisterExtension
     @JvmField
     val h2Extension: JdbiExtension = JdbiExtension.h2().withPlugin(KotlinPlugin(enableCoroutineSupport = true))
+        .withInitializer(JdbiExtensionInitializers.something())
+
+    @RegisterExtension
+    @JvmField
+    val otherH2Extension: JdbiExtension = JdbiExtension.h2().withPlugin(KotlinPlugin(enableCoroutineSupport = true))
         .withInitializer(JdbiExtensionInitializers.something())
 
     private lateinit var jdbi: Jdbi
@@ -56,9 +64,9 @@ class CoroutineContextTest {
             // empty attach clears out a possible handle in the current thread
             runBlocking(Dispatchers.IO + jdbi.inCoroutineContext()) {
                 // empty attachToContext cleaned out the thread local
-                assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isNull()
+                assertThat(coroutineContext.handleFor(jdbi)).isNull()
                 withContext(jdbi.inCoroutineContext(transactionHandle)) {
-                    assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isSameAs(transactionHandle)
+                    assertThat(coroutineContext.handleFor(jdbi)).isSameAs(transactionHandle)
 
                     // all Jdbi operations will map onto the attached handle in this coroutine context
                     val handle1 = insertSomething()
@@ -87,11 +95,11 @@ class CoroutineContextTest {
             // empty attach clears out a possible handle in the current thread
             runBlocking(jdbi.inCoroutineContext()) {
                 // empty attachToContext cleaned out the thread local
-                assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isNull()
+                assertThat(coroutineContext.handleFor(jdbi)).isNull()
 
                 withContext(Dispatchers.Default + jdbi.inCoroutineContext(transactionHandle)) {
                     // all Jdbi operations will map onto the attached handle in this coroutine context
-                    assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isSameAs(transactionHandle)
+                    assertThat(coroutineContext.handleFor(jdbi)).isSameAs(transactionHandle)
 
                     val handle1 = insertSomething()
                     assertThat(handle1).isSameAs(transactionHandle)
@@ -137,7 +145,7 @@ class CoroutineContextTest {
         }
 
         runBlocking(jdbi.inCoroutineContext()) {
-            assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isNull()
+            assertThat(coroutineContext.handleFor(jdbi)).isNull()
 
             // run on separate threads, do not share handle
             val first = async {
@@ -168,7 +176,7 @@ class CoroutineContextTest {
 
         newSingleThreadContext("test-dispatcher").use { dispatcher ->
             runBlocking(dispatcher + jdbi.inCoroutineContext()) {
-                assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isNull()
+                assertThat(coroutineContext.handleFor(jdbi)).isNull()
 
                 // run on the same thread, but do not share handle
                 val handle1 = selectSomething(1, "first name")
@@ -188,7 +196,7 @@ class CoroutineContextTest {
         }
 
         runBlocking(Dispatchers.IO + jdbi.inCoroutineContext(h2Extension.sharedHandle)) {
-            assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isSameAs(h2Extension.sharedHandle)
+            assertThat(coroutineContext.handleFor(jdbi)).isSameAs(h2Extension.sharedHandle)
 
             val handle1 = selectSomething(1, "first name")
             val handle2 = selectSomething(2, "second name")
@@ -208,7 +216,7 @@ class CoroutineContextTest {
         }
 
         runBlocking(jdbi.inCoroutineContext(h2Extension.sharedHandle)) {
-            assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isSameAs(h2Extension.sharedHandle)
+            assertThat(coroutineContext.handleFor(jdbi)).isSameAs(h2Extension.sharedHandle)
 
             // run on separate threads, do not share handle
             val first = async {
@@ -238,7 +246,7 @@ class CoroutineContextTest {
         }
 
         runBlocking(Dispatchers.IO + jdbi.inCoroutineContext(h2Extension.sharedHandle)) {
-            assertThat(coroutineContext[CoroutineHandleScope.Key]?.handle).isSameAs(h2Extension.sharedHandle)
+            assertThat(coroutineContext.handleFor(jdbi)).isSameAs(h2Extension.sharedHandle)
 
             // collect all results from a flow asynchronously and ensure that
             // all operations use the same handle
@@ -262,4 +270,63 @@ class CoroutineContextTest {
             h
         }
     }
+
+    @Test
+    fun testNestedJdbiCoroutineContextsSurviveSuspension() {
+        val otherJdbi = otherH2Extension.jdbi
+
+        jdbi.open().use { firstHandle ->
+            otherJdbi.open().use { secondHandle ->
+                firstHandle.begin()
+                secondHandle.begin()
+                try {
+                    runBlocking(Dispatchers.Default + jdbi.inCoroutineContext(firstHandle)) {
+                        withContext(otherJdbi.inCoroutineContext(secondHandle)) {
+                            assertHandleAndInsert(jdbi, firstHandle, "first-before")
+                            assertHandleAndInsert(otherJdbi, secondHandle, "second-before")
+
+                            delay(1)
+
+                            assertHandleAndInsert(jdbi, firstHandle, "first-after")
+                            assertHandleAndInsert(otherJdbi, secondHandle, "second-after")
+                        }
+                    }
+                } finally {
+                    firstHandle.rollback()
+                    secondHandle.rollback()
+                }
+            }
+        }
+
+        assertThat(countRows(jdbi)).isZero()
+        assertThat(countRows(otherJdbi)).isZero()
+    }
+
+    @Test
+    fun testInCoroutineContextKeepsTheHandleForEachCall() {
+        jdbi.open().use { firstHandle ->
+            jdbi.open().use { secondHandle ->
+                val firstContext = jdbi.inCoroutineContext(firstHandle)
+                val secondContext = jdbi.inCoroutineContext(secondHandle)
+
+                assertThat(firstContext).isNotSameAs(secondContext)
+
+                runBlocking(Dispatchers.Default + firstContext) {
+                    delay(1)
+                    jdbi.useHandleUnchecked { handle -> assertThat(handle).isSameAs(firstHandle) }
+                }
+            }
+        }
+    }
+
+    private fun assertHandleAndInsert(jdbi: Jdbi, expectedHandle: Handle, value: String) {
+        jdbi.useHandleUnchecked { handle ->
+            assertThat(handle).isSameAs(expectedHandle)
+            handle.execute("INSERT INTO something (name) VALUES (?)", value)
+        }
+    }
+
+    private fun countRows(jdbi: Jdbi): Int = jdbi.withHandleUnchecked { handle -> handle.select("SELECT COUNT(*) FROM something").mapTo(Int::class).one() }
 }
+
+private fun CoroutineContext.handleFor(jdbi: Jdbi): Handle? = this[(jdbi.handleScope as CoroutineHandleScope).key]?.handle
