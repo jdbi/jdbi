@@ -16,7 +16,9 @@ package org.jdbi.v3.postgres;
 import org.jdbi.v3.core.argument.TestInetAddressH2;
 import org.jdbi.v3.core.junit5.PgDatabaseExtension;
 
-public class TestInetAddressPg extends TestInetAddressH2 { { dbExtension = PgDatabaseExtension.instance().withPlugin(new PostgresPlugin()); }
+public class TestInetAddressPg extends TestInetAddressH2 {
+
+    { dbExtension = PgDatabaseExtension.instance().withPlugin(new PostgresPlugin()); }
 
     @Override
     protected String getInetType() {

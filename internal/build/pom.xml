@@ -18,7 +18,7 @@
     <parent>
         <groupId>org.jdbi.internal</groupId>
         <artifactId>jdbi3-root</artifactId>
-        <version>3.55.1-SNAPSHOT</version>
+        <version>3.56.0-SNAPSHOT</version>
         <relativePath>../root</relativePath>
     </parent>
 
@@ -72,7 +72,7 @@
         <dep.jakarta-annotation-api.version>3.0.0</dep.jakarta-annotation-api.version>
         <dep.jakarta-inject-api.version>2.0.1.MR</dep.jakarta-inject-api.version>
         <dep.javax-inject.version>1</dep.javax-inject.version>
-        <dep.jdbi-policy.version>3.55.1-SNAPSHOT</dep.jdbi-policy.version>
+        <dep.jdbi-policy.version>3.56.0-SNAPSHOT</dep.jdbi-policy.version>
         <dep.jetbrainsAnnotations.version>26.1.0</dep.jetbrainsAnnotations.version>
         <dep.jfrunit.version>1.0.0.Alpha2</dep.jfrunit.version>
         <dep.joda-time.version>2.14.1</dep.joda-time.version>
@@ -84,7 +84,7 @@
         <dep.mockito.version>5.23.0</dep.mockito.version>
         <dep.moshi.version>1.15.2</dep.moshi.version>
         <dep.mssql.version>13.4.0.jre11</dep.mssql.version>
-        <dep.mysql.version>9.5.0</dep.mysql.version>
+        <dep.mysql.version>9.6.0</dep.mysql.version>
         <dep.opentelemetry.version>1.60.1</dep.opentelemetry.version>
         <dep.oracle-xe.version>23.26.1.0.0</dep.oracle-xe.version>
         <dep.otj-pg-embedded.version>1.1.1</dep.otj-pg-embedded.version>
@@ -105,9 +105,6 @@
         <dep.plugin.sortpom.version>4.0.0</dep.plugin.sortpom.version>
         <!-- basepom 69 ships SpotBugs and PMD versions that cannot read Java 27 class files -->
         <dep.plugin.spotbugs.version>4.10.4.1</dep.plugin.spotbugs.version>
-        <!-- 7.25.0 is the first release that reads Java 27 class files. Later releases report
-             new violations from changed rules, and 7.28.0 crashes in NonThreadSafeSingletonRule. -->
-        <dep.pmd.version>7.25.0</dep.pmd.version>
         <dep.postgresql.version>42.7.12</dep.postgresql.version>
         <dep.slf4j.version>2.0.17</dep.slf4j.version>
         <dep.spotbugs.version>4.10.4</dep.spotbugs.version>
@@ -857,9 +854,8 @@
                     <artifactId>maven-pmd-plugin</artifactId>
                     <configuration>
                         <analysisCache>true</analysisCache>
-                        <!-- with no violations, skip the report render: it resolves site
-                             descriptors from Central for a site that is never built -->
-                        <skipEmptyReport>true</skipEmptyReport>
+                        <!-- render the report without a site, so that it resolves no site descriptor from Central -->
+                        <outputFormat>xhtml</outputFormat>
                         <rulesets>
                             <ruleset>policy/pmd.xml</ruleset>
                         </rulesets>

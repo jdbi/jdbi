@@ -5,6 +5,7 @@
     {"type":{"proxy":["java.sql.ResultSet"]}},
     {"type":{"proxy":["java.sql.ResultSetMetaData"]}},
     {"type":{"proxy":["org.jdbi.v3.core.ConnectionFactory"]}},
+    {"type":{"proxy":["org.jdbi.v3.core.TestCallbackStatementAttachment$Leaker"]}},
     {"type":{"proxy":["org.jdbi.v3.core.TestJdbiNestedCallBehavior$TestExtension"]}},
     {"type":{"proxy":["org.jdbi.v3.core.TestIterator$Spiffy"]}},
     {"type":{"proxy":["org.jdbi.v3.core.TestOnDemandMethodBehavior$UselessDao"]}},

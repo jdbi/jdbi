@@ -26,7 +26,7 @@ import org.jdbi.v3.sqlobject.SqlObjectPlugin;
 import org.jdbi.v3.sqlobject.customizer.BindBeanList;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
 import org.jdbi.v3.testing.junit5.JdbiExtension;
-import org.jdbi.v3.testing.junit5.internal.TestingInitializers;
+import org.jdbi.v3.testing.junit5.internal.JdbiExtensionInitializers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,7 @@ public class BindBeanListTest {
     private List<Something> expectedSomethings;
 
     @RegisterExtension
-    public JdbiExtension h2Extension = JdbiExtension.h2().withInitializer(TestingInitializers.something());
+    public JdbiExtension h2Extension = JdbiExtension.h2().withInitializer(JdbiExtensionInitializers.something());
 
     @BeforeEach
     public void before() {
@@ -129,18 +129,17 @@ public class BindBeanListTest {
 
     @Test
     public void testSomethingByArrayWithNonEmptyArray() {
-        final SomethingByVarargs s = handle.attach(SomethingByVarargs.class);
+        final SomethingByArray s = handle.attach(SomethingByArray.class);
 
-        final List<Something> out = s.get(
-                new SomethingKey(1, "1"),
-                new SomethingKey(2, "2"));
+        final SomethingKey[] keys = {new SomethingKey(1, "1"), new SomethingKey(2, "2")};
+        final List<Something> out = s.get(keys);
 
         assertThat(out).hasSameElementsAs(expectedSomethings);
     }
 
     @UseFreemarkerEngine
     private interface SomethingByArray {
-        @SqlQuery("select id, name from something where (id, name) in (<keys>)")
+        @SqlQuery("select id, name from something where (id, name) in (${keys})")
         List<Something> get(@BindBeanList(propertyNames = {"id", "name"}) SomethingKey[] keys);
     }
 
@@ -172,6 +171,7 @@ public class BindBeanListTest {
 
     //
 
+    @Test
     public void testSomethingByIterator() {
         final SomethingByIterator s = handle.attach(SomethingByIterator.class);
 
@@ -184,7 +184,7 @@ public class BindBeanListTest {
 
     @UseFreemarkerEngine
     public interface SomethingByIterator {
-        @SqlQuery("select id, name from something where (id, name) in (<keys>)")
+        @SqlQuery("select id, name from something where (id, name) in (${keys})")
         List<Something> get(@BindBeanList(propertyNames = {"id", "name"}) Iterator<SomethingKey> keys);
     }
 

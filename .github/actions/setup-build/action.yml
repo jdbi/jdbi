@@ -1,0 +1,172 @@
+---
+name: setup build
+description: >
+  Install the JDK for a build step, either through setup-java or, when graalvm-version is
+  set, through setup-graalvm. Then register the problem matchers in maven.json, which turn
+  Maven errors and compiler and javadoc diagnostics in the output of later steps into
+  annotations, and restore the Maven caches. Use this for every JDK a job installs:
+  setup-java registers matchers of its own, and this action replaces them so that every
+  job reports the same way.
+
+  Maven Central rate-limits GitHub runners, and every artifact that a job does not find in
+  a cache is a request to it. Jobs that resolve the same plugins and dependencies share a
+  Maven cache through maven-cache. A cache gets the downloads of the job that saves it, so
+  one job of each maven-cache value ends with the save-maven-cache action. A job that
+  sets extra-cache-path saves that cache with save-maven-cache too.
+
+inputs:
+  java-version:
+    description: JDK feature release. Not used with graalvm-version.
+    default: '25'
+  distribution:
+    description: >
+      The setup-java distribution (empty for temurin), or with graalvm-version the
+      setup-graalvm distribution (empty for its own default).
+    default: ''
+  graalvm-version:
+    description: GraalVM release, e.g. "25.0". Set it to install GraalVM through setup-graalvm.
+    default: ''
+  maven-cache:
+    description: >
+      Name of the Maven cache to restore into ~/.m2, or empty to restore none. Use one name
+      for the jobs that resolve the same plugins and dependencies. The name may not
+      contain "@", which ends the name in the cache key.
+    default: build
+  maven-cache-fallback:
+    description: >
+      "true" to start from a "build" entry or from the setup-java cache when maven-cache
+      has no entry yet. Set "false" for a job that needs much less than the full build.
+      Otherwise its cache starts as a copy of the larger cache and keeps all of it.
+    default: 'true'
+  extra-cache-path:
+    description: >
+      A directory under ~/.m2/repository that holds what only this job needs, such as the
+      versions of one dependency under test. It is cached apart from the Maven cache.
+    default: ''
+  extra-cache-key:
+    description: >
+      Name of the extra-cache-path cache. Name what the directory holds, including the
+      version under test, e.g. "flyway-10.22.0". It may not contain "@".
+    default: ''
+  server-id:
+    description: setup-java server-id, for a job that deploys.
+    default: github
+  server-username:
+    description: setup-java server-username, for a job that deploys.
+    default: GITHUB_ACTOR
+  server-password:
+    description: setup-java server-password, for a job that deploys.
+    default: GITHUB_TOKEN
+
+outputs:
+  maven-cache-key:
+    description: Key of the Maven cache, for save-maven-cache. Empty when maven-cache is empty.
+    value: ${{ steps.maven_cache.outputs.cache-primary-key }}
+  maven-cache-hit:
+    description: '"true" when the Maven cache was restored from an entry with exactly that key.'
+    value: ${{ steps.maven_cache.outputs.cache-hit }}
+  extra-cache-key:
+    description: Key of the extra cache, for save-maven-cache. Empty without extra-cache-path.
+    value: ${{ steps.extra_cache.outputs.cache-primary-key }}
+  extra-cache-hit:
+    description: '"true" when the extra cache was restored from an entry with exactly that key.'
+    value: ${{ steps.extra_cache.outputs.cache-hit }}
+  extra-cache-path:
+    description: The extra-cache-path input, for save-maven-cache.
+    value: ${{ inputs.extra-cache-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: check extra cache inputs
+      if: ${{ (inputs.extra-cache-path == '') != (inputs.extra-cache-key == '') }}
+      shell: bash
+      run: |
+        echo "::error::setup-build needs both extra-cache-path and extra-cache-key, or neither."
+        exit 1
+
+    - uses: actions/setup-java@v5
+      if: ${{ inputs.graalvm-version == '' }}
+      with:
+        java-version: ${{ inputs.java-version }}
+        distribution: ${{ inputs.distribution || 'temurin' }}
+        server-id: ${{ inputs.server-id }}
+        server-username: ${{ inputs.server-username }}
+        server-password: ${{ inputs.server-password }}
+
+    - uses: graalvm/setup-graalvm@v1
+      if: ${{ inputs.graalvm-version != '' }}
+      with:
+        version: ${{ inputs.graalvm-version }}
+        distribution: ${{ inputs.distribution }}
+        github-token: ${{ github.token }}
+
+    - name: register problem matchers
+      shell: bash
+      env:
+        MATCHERS: ${{ github.action_path }}/maven.json
+      # maven.json covers what the setup-java matchers match. Keeping both would annotate
+      # each compiler diagnostic twice, and the setup-java "javac" pattern also matches
+      # javadoc lines with a Maven prefix, which gives an annotation on a file that does
+      # not exist.
+      run: |
+        echo "::remove-matcher owner=java::"
+        echo "::remove-matcher owner=javac::"
+        echo "::remove-matcher owner=maven-javac::"
+        echo "::add-matcher::$MATCHERS"
+
+    # The built-in caches of setup-java and setup-graalvm are not used: each saves whatever
+    # the first job to finish downloaded, under one key for all jobs.
+    #
+    # The Maven distribution is small and has one entry for each wrapper version, so this
+    # cache also saves in pull requests, unlike the caches that save-maven-cache saves.
+    - uses: actions/cache@v6
+      if: ${{ inputs.maven-cache != '' }}
+      with:
+        path: ~/.m2/wrapper/dists
+        key: maven-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+    # The cache version is a hash of the path as written, so the path must be the same
+    # absolute path in this step, in save-maven-cache and in setup-java.
+    #
+    # An older entry of the same name holds most of what the job needs. For a name with no
+    # entry yet, a "build" entry or one that setup-java saved is a start, unless
+    # maven-cache-fallback is "false". A restore key matches any key that starts with it,
+    # so "@" ends the name.
+    - name: find maven repository
+      id: m2
+      shell: bash
+      env:
+        NAME: ${{ runner.os }}-${{ inputs.maven-cache }}
+        FALLBACK: ${{ inputs.maven-cache-fallback }}
+        OS: ${{ runner.os }}
+      run: |
+        echo "repository=$HOME/.m2/repository" >> "$GITHUB_OUTPUT"
+        {
+          echo "restore-keys<<EOF"
+          echo "maven-$NAME@"
+          if [ "$FALLBACK" = true ]; then
+            echo "maven-$OS-build@"
+            echo "setup-java-$OS-x64-maven-"
+          fi
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache/restore@v6
+      id: maven_cache
+      if: ${{ inputs.maven-cache != '' }}
+      with:
+        path: ${{ steps.m2.outputs.repository }}
+        key: maven-${{ runner.os }}-${{ inputs.maven-cache }}@${{ hashFiles('**/pom.xml', '.mvn/extensions.xml') }}
+        restore-keys: ${{ steps.m2.outputs.restore-keys }}
+
+    # The poms are in the key so that the entry is saved again from time to time. A version
+    # such as the Postgres major version "17" resolves to the newest release on Central,
+    # which a key without that refresh would never pick up.
+    - uses: actions/cache/restore@v6
+      id: extra_cache
+      if: ${{ inputs.extra-cache-path != '' }}
+      with:
+        path: ${{ steps.m2.outputs.repository }}/${{ inputs.extra-cache-path }}
+        key: maven-extra-${{ runner.os }}-${{ inputs.extra-cache-key }}@${{ hashFiles('**/pom.xml', '.mvn/extensions.xml') }}
+        restore-keys: maven-extra-${{ runner.os }}-${{ inputs.extra-cache-key }}@
