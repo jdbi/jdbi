@@ -93,6 +93,8 @@
   share one registration, and the last one registered wins. A Kotlin registration that matched no lookup before now
   applies, in place of a built-in mapper such as the SQL array mapper. See "Registering mappers for generic types"
   for other element types (#2751)
+- Update Apache FreeMarker to 2.3.35 to address CVE-2026-84939 (Dependabot alert #46)
+- Update Google Guava to 33.7.2-jre to address CVE-2026-102554 (Dependabot alert #48)
 
 # 3.55.0
 
