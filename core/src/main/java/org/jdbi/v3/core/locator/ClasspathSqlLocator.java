@@ -13,14 +13,11 @@
  */
 package org.jdbi.v3.core.locator;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.io.UncheckedIOException;
-import java.lang.module.ModuleReader;
-import java.lang.module.ResolvedModule;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Map;
@@ -28,8 +25,7 @@ import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-
-import jakarta.annotation.Nullable;
+import java.util.function.Supplier;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.jdbi.v3.core.internal.SqlScriptParser;
@@ -47,6 +43,9 @@ public final class ClasspathSqlLocator {
     private static final String SQL_EXTENSION = "sql";
 
     private final Map<ClassLoader, Map<String, String>> cache =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private final Map<Module, Map<String, String>> moduleCache =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private final Function<InputStream, String> parser;
@@ -136,8 +135,8 @@ public final class ClasspathSqlLocator {
     /**
      * Locates SQL for the given type and name. Example: Given a type <code>com.foo.Bar</code> and a name of
      * <code>baz</code>, looks for a resource named <code>com/foo/Bar/baz.sql</code> on the classpath and returns its
-     * contents as a String. A resource owned by a named module is read from that module, including when the
-     * resource's package is not open to the caller.
+     * contents as a String. If the type is in a named module, the package that holds the resource
+     * (<code>com.foo.Bar</code> in the example) must be open to the <code>org.jdbi.v3.core</code> module.
      *
      * @param type the type that "owns" the given SQL. Dictates the directory path to the SQL resource file on the
      *             classpath.
@@ -151,18 +150,12 @@ public final class ClasspathSqlLocator {
                 .setExtension(SQL_EXTENSION)
                 .build();
 
-        if (type.getModule().isNamed()) {
-            InputStream moduleStream = openNamedModuleStream(type, path);
-            if (moduleStream != null) {
-                return readStream(path, moduleStream);
-            }
+        Module module = type.getModule();
+        if (!module.isNamed()) {
+            return getResource(type.getClassLoader(), path);
         }
-
-        ClassLoader classLoader = type.getClassLoader();
-        if (classLoader == null) {
-            throw new IllegalArgumentException("Cannot find classpath resource at " + path);
-        }
-        return getResource(classLoader, path);
+        return moduleCache.computeIfAbsent(module, x -> new ConcurrentHashMap<>())
+                          .computeIfAbsent(path, x -> read(path, () -> openNamedModuleStream(type, path)));
     }
 
     /**
@@ -205,60 +198,36 @@ public final class ClasspathSqlLocator {
      */
     public String getResource(ClassLoader classLoader, String path) {
         return cache.computeIfAbsent(classLoader, x -> new ConcurrentHashMap<>())
-                    .computeIfAbsent(path, x -> readResource(classLoader, path));
+                    .computeIfAbsent(path, x -> read(path, () -> openStream(classLoader, path)));
     }
 
-    private String readResource(ClassLoader classLoader, String path) {
-        try (InputStream is = openStream(classLoader, path)) {
+    private String read(String path, Supplier<InputStream> opener) {
+        try (InputStream is = opener.get()) {
             return parser.apply(is);
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to read classpath resource at " + path, e);
         }
     }
 
-    private String readStream(String path, InputStream stream) {
-        try (InputStream in = stream) {
-            return parser.apply(in);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Unable to read classpath resource at " + path, e);
-        }
-    }
-
     /**
-     * {@link Class#getResourceAsStream(String)} can see a module resource when this class is in that module, or when
-     * the resource package is open to this module. Otherwise the lookup is caller-sensitive and returns null.
-     * {@link ModuleReader} reads the module named by {@code type} without that check.
+     * {@link Class#getResourceAsStream(String)} checks that the resource package is open to this module, so a
+     * qualified {@code opens ... to org.jdbi.v3.core} is enough. The class loader lookup finds only resources
+     * in packages that are open to all modules, and resources outside the type's module.
      */
-    @Nullable
     private static InputStream openNamedModuleStream(Class<?> type, String path) {
-        InputStream classStream = type.getResourceAsStream("/" + path);
-        if (classStream != null) {
-            return classStream;
+        InputStream is = type.getResourceAsStream("/" + path);
+        if (is == null && type.getClassLoader() != null) {
+            is = type.getClassLoader().getResourceAsStream(path);
         }
-        return readModuleResource(type.getModule(), path);
-    }
-
-    @Nullable
-    private static InputStream readModuleResource(Module module, String path) {
-        ModuleLayer layer = module.getLayer();
-        if (layer == null) {
-            return null;
+        if (is == null) {
+            Module jdbi = ClasspathSqlLocator.class.getModule();
+            String resourcePackage = path.substring(0, path.lastIndexOf('/')).replace('/', '.');
+            throw new IllegalArgumentException(String.format(
+                    "Cannot find classpath resource at %s. If module %s contains it, open package %s to %s",
+                    path, type.getModule().getName(), resourcePackage,
+                    jdbi.isNamed() ? "module " + jdbi.getName() : "ALL-UNNAMED"));
         }
-        Optional<ResolvedModule> resolved = layer.configuration().findModule(module.getName());
-        if (resolved.isEmpty()) {
-            return null;
-        }
-        try (ModuleReader reader = resolved.get().reference().open()) {
-            Optional<InputStream> resource = reader.open(path);
-            if (resource.isEmpty()) {
-                return null;
-            }
-            try (InputStream in = resource.get()) {
-                return new ByteArrayInputStream(in.readAllBytes());
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Unable to read classpath resource at " + path, e);
-        }
+        return is;
     }
 
     private static String readAsString(InputStream is) throws IOException {

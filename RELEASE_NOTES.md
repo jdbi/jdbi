@@ -77,6 +77,8 @@
   next. Each row now binds with the argument factory for its own value type. Behavior change: a row whose value type
   differs from the first row now binds as it would outside a batch, so a plain `String` after `bindNVarchar` binds
   as `VARCHAR` (#1968, #2078, thanks @seonwooj0810 !)
+- Find SQL files for a type in a named module when the module opens the package of the files to `org.jdbi.v3.core`.
+  When it does not, the error names the package to open (#2882, thanks @arimu1 !)
 
 # 3.55.0
 

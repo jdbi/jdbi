@@ -6464,6 +6464,22 @@ ClasspathSqlLocator.create().locate(com.foo.BarDao.class, "query");
 ClasspathSqlLocator.create().locate("com.foo.BarDao.query");
 ----
 
+If `com.foo.BarDao` is in a named module, `locate(Class, String)` needs the module to open the package that holds
+the files to Jdbi. The directory `com/foo/BarDao` is the package `com.foo.BarDao`:
+
+[source,java,indent=0]
+----
+@SuppressWarnings("opens") // <1>
+module com.foo {
+    requires org.jdbi.v3.core;
+    opens com.foo.BarDao to org.jdbi.v3.core;
+}
+----
+<1> The package holds only SQL files, so `javac` warns that it is empty.
+
+`locate(String)` and `getResource` use a class loader, which finds the files only if the module opens the package to
+all modules (`opens com.foo.BarDao;`).
+
 By default, any comments in the loaded file are left untouched.
 Comments can be stripped out by instantiating the `ClasspathSqlLocator` with the `removingComments()` method:
 
