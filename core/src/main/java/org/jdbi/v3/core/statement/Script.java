@@ -27,6 +27,10 @@ import org.jdbi.v3.core.internal.SqlScriptParser.ScriptTokenHandler;
  * and then passed to the driver as plain text, so a {@code :name} placeholder reaches the database unchanged.
  * Arguments bound on a script are used only by {@link #defineNamedBindings()}. To bind arguments,
  * run each statement as its own {@link Update}, or group several updates in one transaction.
+ *
+ * <p>A script renders its SQL with its own configuration, and runs the statements with the configuration of its
+ * {@link Handle}. To change, for example, what telemetry records for the statements, configure the {@code Handle}
+ * or the {@code Jdbi}.
  */
 public class Script extends SqlStatement<Script> {
     private final boolean requireSemicolon;

@@ -46,47 +46,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Enable OpenTelemetry support.
- * Emits a {@code CLIENT} span for every statement executed by Jdbi, with the attributes of the
+ * Emits a span for every statement executed by Jdbi, with the attributes of the
  * <a href="https://opentelemetry.io/docs/specs/semconv/db/database-spans/">database client span semantic conventions</a>.
- * A {@code Script} sends its statements as a {@code Batch} or as separate statements, which have their own spans,
- * so the span of the {@code Script} is {@code INTERNAL}.
- * If a JDBC-level instrumentation, for example the OpenTelemetry Java agent, also traces the driver, each statement
- * has two {@code CLIENT} spans, so enable only one of them.
- * <p>
- * The span records {@code db.system.name}, and {@code db.query.text} unless {@link OpenTelemetryConfig#setIncludeQueryText(boolean)}
- * turns it off. The spans of a {@code Batch} and of a {@code Script}, and of a statement that fails before Jdbi renders
- * its SQL, have no {@code db.query.text}. With {@link OpenTelemetryConfig#setIncludeReturnedRows(boolean)},
- * the span of a query, or of a statement that returns generated keys, also records {@code db.response.returned_rows}.
- * A statement from a SQL Object method sets {@code db.query.summary} to {@code Type.method}. A {@code Batch} or a
- * {@code PreparedBatch} sets it to {@code BATCH Type.method}, or to {@code BATCH} outside a SQL Object method.
- * The summary is also the span name. Other statements use {@code db.system.name} as the span name.
- * <p>
- * When the statement fails, in its execution or in the reading or mapping of its results, the span status is {@code ERROR}.
- * An exception from a callback that the caller gives to {@code collectRows}, {@code reduceRows}, {@code reduceResultSet},
- * or {@code scanResultSet} also marks the span, unless a custom {@code ResultSetScanner} closes the context before it
- * records the failure. The span of a {@code Script} is also {@code ERROR} when one of its statements fails, and so is
- * the span of a SQL Object method that fails before its statement runs, for example on an empty {@code @BindList}.
- * An exception from other code of the caller does not mark the span, for example from the code in
- * {@code ResultIterable.forEach}, {@code collect}, {@code reduce}, {@code map}, {@code filter}, a stream operation,
- * {@code useIterator}, {@code withIterator}, or {@code Call.invoke(Function)} or {@code invoke(Consumer)}.
- * The checks of the result shape after mapping, for example {@code ResultIterable.one()} or
- * {@code ResultIterable.collectInto(Optional)} on two rows, do not mark the span either.
- * If a {@link SQLException} caused the failure, {@code db.response.status_code} is its vendor error code for MySQL, MariaDB,
- * Microsoft SQL Server, IBM Db2, and Oracle (as {@code ORA-nnnnn}), and its SQLSTATE for other databases.
- * If the {@code SQLException} has no SQLSTATE, the status code is its vendor error code, unless that is 0.
- * {@code error.type} is the status code if there is one, else the class name of the {@code SQLException},
- * else the class name of the exception that failed the statement.
- * A {@link org.jdbi.v3.core.statement.SqlExceptionHandler} that replaces the exception does not change these values.
- * <p>
- * Bound values are recorded only when {@link SqlStatements#setIncludeBindingsInTelemetry(boolean)} is set,
- * as one {@code db.query.parameter.<key>} attribute for each parameter of the SQL, and never for batches.
- * The key is the parameter name, or the 0-based position of a positional parameter.
- * The span asks the argument finders again when it ends, so a recorded value can differ from the value that Jdbi sent
- * to the database. A span that the sampler drops records no attributes and does not ask the argument finders again.
- * <p>
- * Telemetry never fails a statement because of an exception: the plugin logs an exception from the database metadata
- * or from OpenTelemetry at debug level and continues without the span or the attribute.
- * With the no-op OpenTelemetry, for example when no SDK sets {@link GlobalOpenTelemetry}, the plugin does nothing.
+ * The <a href="https://jdbi.org/#opentelemetry-tracing">Jdbi user guide</a> describes the spans and the settings
+ * that control them.
  */
 public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
     /**

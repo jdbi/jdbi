@@ -43,9 +43,7 @@ public final class OpenTelemetryConfig implements JdbiConfig<OpenTelemetryConfig
 
     /**
      * Set whether spans record {@code db.query.text}, the rendered SQL. The default is true.
-     * Jdbi does not sanitize the SQL text, so it contains the literals of the SQL and the values that {@code @Define}
-     * or {@code define()} adds to it. The semantic conventions say that a span should not record such text by default.
-     * Set this to false if the SQL text can contain personal data or secrets.
+     * Jdbi does not sanitize the SQL text, so set this to false if it can contain personal data or secrets.
      *
      * @param includeQueryText true to record the SQL text
      * @return this
@@ -66,8 +64,8 @@ public final class OpenTelemetryConfig implements JdbiConfig<OpenTelemetryConfig
     }
 
     /**
-     * Set whether spans record {@code db.response.returned_rows}, the number of rows that a query, or a statement that
-     * returns generated keys, mapped. The default is false, because the semantic conventions make this attribute opt-in.
+     * Set whether spans record {@code db.response.returned_rows}. The default is false, because the semantic
+     * conventions make this attribute opt-in.
      *
      * @param includeReturnedRows true to record the number of returned rows
      * @return this

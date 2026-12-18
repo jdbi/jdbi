@@ -435,7 +435,7 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * When recording JFR events, the maximum length of rendered SQL to store in the event record.
+     * The maximum length of the rendered SQL that JFR events and OpenTelemetry spans record.
      */
     @Beta
     public SqlStatements setJfrSqlMaxLength(final int jfrSqlMaxLength) {
@@ -444,7 +444,7 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * When recording JFR events, the maximum length of rendered SQL to store in the event record.
+     * The maximum length of the rendered SQL that JFR events and OpenTelemetry spans record.
      */
     @Beta
     public int getJfrSqlMaxLength() {
@@ -463,7 +463,8 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * When recording JFR events, the maximum length of rendered parameters to store in the event record.
+     * The maximum length of the rendered parameters that JFR events record,
+     * and of each parameter value that OpenTelemetry spans record.
      */
     @Beta
     public SqlStatements setJfrParamMaxLength(final int jfrParamMaxLength) {
@@ -472,7 +473,8 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * When recording JFR events, the maximum length of rendered parameters to store in the event record.
+     * The maximum length of the rendered parameters that JFR events record,
+     * and of each parameter value that OpenTelemetry spans record.
      */
     @Beta
     public int getJfrParamMaxLength() {
