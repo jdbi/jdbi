@@ -230,12 +230,13 @@ public final class ClasspathSqlLocator {
         return is;
     }
 
+    @SuppressWarnings("PMD.AssignmentInOperand")
     private static String readAsString(InputStream is) throws IOException {
         try (Reader r = new InputStreamReader(is, StandardCharsets.UTF_8)) {
             StringBuilder result = new StringBuilder();
             char[] buffer = new char[256];
             int n;
-            while (-1 != (n = r.read(buffer))) { // NOPMD
+            while (-1 != (n = r.read(buffer))) {
                 result.append(buffer, 0, n);
             }
             return result.toString();

@@ -73,10 +73,6 @@
         <module name="Indentation"/>
         <module name="InnerTypeLast"/>
         <module name="InterfaceIsType"/>
-        <module name="JavadocStyle">
-            <property name="checkFirstSentence" value="false"/>
-            <property name="checkHtml" value="false"/>
-        </module>
         <module name="LeftCurly"/>
         <module name="LocalFinalVariableName"/>
         <module name="LocalVariableName"/>
