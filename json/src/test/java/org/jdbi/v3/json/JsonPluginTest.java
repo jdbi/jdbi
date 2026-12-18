@@ -21,6 +21,9 @@ import java.util.List;
 import java.util.Optional;
 
 import org.jdbi.v3.core.Jdbi;
+import org.jdbi.v3.core.argument.Argument;
+import org.jdbi.v3.core.argument.ArgumentFactory;
+import org.jdbi.v3.core.argument.Arguments;
 import org.jdbi.v3.core.argument.QualifiedArgumentFactory;
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.mapper.NoSuchMapperException;
@@ -145,6 +148,37 @@ public class JsonPluginTest {
         });
     }
 
+    @Test
+    public void bindWithPreparedArgumentsDisabled() {
+        Foo instance = new Foo();
+        Jdbi jdbi = h2Extension.getJdbi();
+        jdbi.getConfig(JsonConfig.class).setJsonMapper(new FixedJsonMapper(instance, "{}"));
+        jdbi.getConfig(Arguments.class).setPreparedArgumentsEnabled(false);
+
+        assertThat(insertJsonFoo(jdbi, instance)).isEqualTo("{}");
+    }
+
+    @Test
+    public void preparedArgumentsDisabledUsesEncodedJsonFactory() {
+        Foo instance = new Foo();
+        Jdbi jdbi = h2Extension.getJdbi();
+        jdbi.getConfig(JsonConfig.class).setJsonMapper(new FixedJsonMapper(instance, "{}"));
+        jdbi.getConfig(Arguments.class).setPreparedArgumentsEnabled(false);
+        jdbi.registerArgument(new PrefixingEncodedJsonArgumentFactory());
+
+        assertThat(insertJsonFoo(jdbi, instance)).isEqualTo("encoded:{}");
+    }
+
+    private static String insertJsonFoo(Jdbi jdbi, Foo instance) {
+        return jdbi.withHandle(h -> {
+            h.createUpdate("insert into foo(bar) values(:foo)")
+                .bindByType("foo", instance, QualifiedType.of(Foo.class).with(Json.class))
+                .execute();
+
+            return h.createQuery("select bar from foo").mapTo(String.class).one();
+        });
+    }
+
     private Foo roundTrip(Foo instance, QualifiedType<Foo> type) {
         return h2Extension.getJdbi().withHandle(h -> {
             h.createUpdate("insert into foo(bar) values(:foo)")
@@ -215,6 +249,17 @@ public class JsonPluginTest {
                     return delegate.fromJson(json, config);
                 }
             };
+        }
+    }
+
+    @EncodedJson
+    public static class PrefixingEncodedJsonArgumentFactory implements ArgumentFactory {
+        @Override
+        public Optional<Argument> build(Type type, Object value, ConfigRegistry config) {
+            if (type != String.class) {
+                return Optional.empty();
+            }
+            return Optional.of((position, statement, ctx) -> statement.setString(position, "encoded:" + value));
         }
     }
 

@@ -83,6 +83,8 @@
   passes each `@JsonQualifier` annotation to Moshi. A Moshi qualifier annotation that is also annotated with Jdbi's
   `@Qualifier` now selects its Moshi adapter for Java and Kotlin properties. Behavior change: an enum type with `@Json`
   and another qualifier now binds and maps as JSON, not by name or ordinal (#2824)
+- Fix binding a `@Json` value when prepared arguments are disabled with `Arguments#setPreparedArgumentsEnabled(false)`.
+  Every such bind failed with "No argument factory found for `@EncodedJson String` or 'String'" (#3058)
 
 # 3.55.0
 
