@@ -105,9 +105,6 @@
         <dep.plugin.sortpom.version>4.0.0</dep.plugin.sortpom.version>
         <!-- basepom 69 ships SpotBugs and PMD versions that cannot read Java 27 class files -->
         <dep.plugin.spotbugs.version>4.10.4.1</dep.plugin.spotbugs.version>
-        <!-- 7.25.0 is the first release that reads Java 27 class files. Later releases report
-             new violations from changed rules, and 7.28.0 crashes in NonThreadSafeSingletonRule. -->
-        <dep.pmd.version>7.25.0</dep.pmd.version>
         <dep.postgresql.version>42.7.12</dep.postgresql.version>
         <dep.slf4j.version>2.0.17</dep.slf4j.version>
         <dep.spotbugs.version>4.10.4</dep.spotbugs.version>

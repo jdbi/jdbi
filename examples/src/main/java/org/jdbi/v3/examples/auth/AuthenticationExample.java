@@ -37,8 +37,12 @@ import org.jdbi.v3.core.statement.Query;
  * Note that the handler will be instantiated separately for every method in the annotated types. Accessing an external authentication service will require
  * injection of a static singleton into the class.
  */
-@SuppressWarnings("PMD.UseUtilityClass")
+@SuppressWarnings("PMD.MissingStaticMethodInNonInstantiatableClass")
 public class AuthenticationExample {
+
+    private AuthenticationExample() {
+        throw new AssertionError("AuthenticationExample can not be instantiated");
+    }
 
     /**
      * Authentication context. Only contains login and credential. This is demo code, do <b>NOT</b> use this in any 'real' scenario.

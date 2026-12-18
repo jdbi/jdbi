@@ -103,7 +103,6 @@ public class SerializableTransactionRunner extends DelegatingTransactionHandler 
      * @param throwable The Throwable to test.
      * @return True if Throwable or one of its causes is an SQLException whose SQLState begins with the given state.
      */
-    @SuppressWarnings("PMD.AvoidDeeplyNestedIfStmts")
     protected boolean isSqlState(String expectedSqlState, Throwable throwable) {
         Throwable t = throwable;
         while (t != null) {
