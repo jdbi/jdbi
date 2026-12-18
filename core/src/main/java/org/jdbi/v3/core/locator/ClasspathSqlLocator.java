@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.jdbi.v3.core.internal.SqlScriptParser;
@@ -42,6 +43,9 @@ public final class ClasspathSqlLocator {
     private static final String SQL_EXTENSION = "sql";
 
     private final Map<ClassLoader, Map<String, String>> cache =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private final Map<Module, Map<String, String>> moduleCache =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private final Function<InputStream, String> parser;
@@ -131,7 +135,8 @@ public final class ClasspathSqlLocator {
     /**
      * Locates SQL for the given type and name. Example: Given a type <code>com.foo.Bar</code> and a name of
      * <code>baz</code>, looks for a resource named <code>com/foo/Bar/baz.sql</code> on the classpath and returns its
-     * contents as a String.
+     * contents as a String. If the type is in a named module, the package that holds the resource
+     * (<code>com.foo.Bar</code> in the example) must be open to the <code>org.jdbi.v3.core</code> module.
      *
      * @param type the type that "owns" the given SQL. Dictates the directory path to the SQL resource file on the
      *             classpath.
@@ -139,13 +144,18 @@ public final class ClasspathSqlLocator {
      * @return the located SQL.
      */
     public String locate(Class<?> type, String methodName) {
-        return getResource(
-                type.getClassLoader(),
-                new ClasspathBuilder()
-                    .appendFullyQualifiedClassName(type)
-                    .appendVerbatim(methodName)
-                    .setExtension(SQL_EXTENSION)
-                    .build());
+        String path = new ClasspathBuilder()
+                .appendFullyQualifiedClassName(type)
+                .appendVerbatim(methodName)
+                .setExtension(SQL_EXTENSION)
+                .build();
+
+        Module module = type.getModule();
+        if (!module.isNamed()) {
+            return getResource(type.getClassLoader(), path);
+        }
+        return moduleCache.computeIfAbsent(module, x -> new ConcurrentHashMap<>())
+                          .computeIfAbsent(path, x -> read(path, () -> openNamedModuleStream(type, path)));
     }
 
     /**
@@ -188,15 +198,36 @@ public final class ClasspathSqlLocator {
      */
     public String getResource(ClassLoader classLoader, String path) {
         return cache.computeIfAbsent(classLoader, x -> new ConcurrentHashMap<>())
-                    .computeIfAbsent(path, x -> readResource(classLoader, path));
+                    .computeIfAbsent(path, x -> read(path, () -> openStream(classLoader, path)));
     }
 
-    private String readResource(ClassLoader classLoader, String path) {
-        try (InputStream is = openStream(classLoader, path)) {
+    private String read(String path, Supplier<InputStream> opener) {
+        try (InputStream is = opener.get()) {
             return parser.apply(is);
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to read classpath resource at " + path, e);
         }
+    }
+
+    /**
+     * {@link Class#getResourceAsStream(String)} checks that the resource package is open to this module, so a
+     * qualified {@code opens ... to org.jdbi.v3.core} is enough. The class loader lookup finds only resources
+     * in packages that are open to all modules, and resources outside the type's module.
+     */
+    private static InputStream openNamedModuleStream(Class<?> type, String path) {
+        InputStream is = type.getResourceAsStream("/" + path);
+        if (is == null && type.getClassLoader() != null) {
+            is = type.getClassLoader().getResourceAsStream(path);
+        }
+        if (is == null) {
+            Module jdbi = ClasspathSqlLocator.class.getModule();
+            String resourcePackage = path.substring(0, path.lastIndexOf('/')).replace('/', '.');
+            throw new IllegalArgumentException(String.format(
+                    "Cannot find classpath resource at %s. If module %s contains it, open package %s to %s",
+                    path, type.getModule().getName(), resourcePackage,
+                    jdbi.isNamed() ? "module " + jdbi.getName() : "ALL-UNNAMED"));
+        }
+        return is;
     }
 
     @SuppressWarnings("PMD.AssignmentInOperand")

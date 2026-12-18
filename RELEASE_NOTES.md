@@ -85,6 +85,8 @@
   and another qualifier now binds and maps as JSON, not by name or ordinal (#2824)
 - Fix binding a `@Json` value when prepared arguments are disabled with `Arguments#setPreparedArgumentsEnabled(false)`.
   Every such bind failed with "No argument factory found for `@EncodedJson String` or 'String'" (#3058)
+- Find SQL files for a type in a named module when the module opens the package of the files to `org.jdbi.v3.core`.
+  When it does not, the error names the package to open (#2882, thanks @arimu1 !)
 
 # 3.55.0
 
