@@ -56,8 +56,8 @@ public class Script extends SqlStatement<Script> {
             try {
                 getStatements().forEach(b::add);
                 return b.execute();
-            } catch (Exception e) {
-                getContext().recordFailure(e);
+            } catch (Exception | Error e) {
+                recordFailure(b.getContext(), e);
                 throw e;
             }
         }
@@ -70,13 +70,26 @@ public class Script extends SqlStatement<Script> {
         try (Script ignored = this) {
             try {
                 for (String s : getStatements()) {
-                    getHandle().execute(s);
+                    try (Update update = getHandle().createUpdate(s)) {
+                        try {
+                            update.execute();
+                        } catch (Exception | Error e) {
+                            recordFailure(update.getContext(), e);
+                            throw e;
+                        }
+                    }
                 }
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 getContext().recordFailure(e);
                 throw e;
             }
         }
+    }
+
+    // The statement records the exception of the driver, which an exception handler can replace before it reaches the script.
+    private void recordFailure(final StatementContext statementContext, final Throwable thrown) {
+        final Throwable failure = statementContext.getFailure();
+        getContext().recordFailure(failure == null ? thrown : failure);
     }
 
     /**

@@ -243,6 +243,11 @@ public class TestTelemetry {
     }
 
     @Test
+    void scriptFailureReplacedByLaterHandler() throws ReflectiveOperationException {
+        assertThat(run("scriptFailureReplacedByLaterHandler")).isNull();
+    }
+
+    @Test
     void sqlObjectFailureBeforeExecution() throws ReflectiveOperationException {
         assertThat(run("sqlObjectFailureBeforeExecution")).isNull();
     }
@@ -796,6 +801,25 @@ public class TestTelemetry {
             assertDuplicateKeyFailure(spans.get(1));
             assertThat(spans.get(2).getStatus().getStatusCode()).isEqualTo(StatusCode.UNSET);
             assertDuplicateKeyFailure(spans.get(3));
+        }
+
+        public void scriptFailureReplacedByLaterHandler() {
+            ext.getJdbi().getConfig(SqlStatements.class).addExceptionHandler((ex, ctx) -> {
+                throw new IllegalStateException("duplicate");
+            });
+
+            try (var h = ext.openHandle()) {
+                h.execute(CREATE);
+                assertThatThrownBy(() -> h.createScript(DUPLICATE_INSERTS).execute())
+                    .isInstanceOf(IllegalStateException.class);
+                assertThatThrownBy(() -> h.createScript(DUPLICATE_INSERTS).executeAsSeparateStatements())
+                    .isInstanceOf(IllegalStateException.class);
+            }
+
+            assertThat(traces.getExported())
+                .filteredOn(sd -> sd.getKind() == SpanKind.INTERNAL)
+                .hasSize(2)
+                .allSatisfy(this::assertDuplicateKeyFailure);
         }
 
         public void sqlObjectFailureBeforeExecution() {
