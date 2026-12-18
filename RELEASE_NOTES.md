@@ -72,6 +72,11 @@
   message describes it. The description shows a placeholder for that value (#3059)
 - Fix the `rowsMapped` field of the `jdbi.statement` JFR event, which was 0 for `reduceRows`, `reduceResultSet`,
   `collectRows`, and `@UseRowReducer` methods. It now counts the rows that they read (#3059)
+- Fix `PreparedBatch` failing when a named parameter is bound to values of different types across batch rows, for
+  example `bindNull` in the first row and a value in a later row, or an `Integer` in one row and a `String` in the
+  next. Each row now binds with the argument factory for its own value type. Behavior change: a row whose value type
+  differs from the first row now binds as it would outside a batch, so a plain `String` after `bindNVarchar` binds
+  as `VARCHAR` (#1968, #2078, thanks @seonwooj0810 !)
 
 # 3.55.0
 
