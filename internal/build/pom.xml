@@ -857,9 +857,8 @@
                     <artifactId>maven-pmd-plugin</artifactId>
                     <configuration>
                         <analysisCache>true</analysisCache>
-                        <!-- with no violations, skip the report render: it resolves site
-                             descriptors from Central for a site that is never built -->
-                        <skipEmptyReport>true</skipEmptyReport>
+                        <!-- render the report without a site, so that it resolves no site descriptor from Central -->
+                        <outputFormat>xhtml</outputFormat>
                         <rulesets>
                             <ruleset>policy/pmd.xml</ruleset>
                         </rulesets>
