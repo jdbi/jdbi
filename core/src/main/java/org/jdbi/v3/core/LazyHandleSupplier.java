@@ -47,7 +47,7 @@ final class LazyHandleSupplier extends AbstractHandleSupplier implements OnDeman
 
     private Handle createHandle() {
         // push the current top context into the new Jdbi
-        return jdbi.open().acceptExtensionContext(currentExtensionContext());
+        return jdbi.openCallbackHandle().acceptExtensionContext(currentExtensionContext());
     }
 
     @Override

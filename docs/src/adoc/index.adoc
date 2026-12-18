@@ -872,7 +872,8 @@ Some databases do not support all SQL types as out parameters but use a mechanis
 ===== Using OutParameters to access database return values
 
 OutParameters hold the output parameters of a stored procedure Call.
-Since they can hold result sets and cursors, OutParameters must be consumed before closing the Call that it came from.
+They read from the open statement of the Call, and they can hold result sets and cursors, so OutParameters must be consumed before the statement closes.
+Closing the OutParameters closes the statement of the Call.
 
 This is an example for a PostgreSQL stored procedure.
 PostgreSQL (and most other databases) stored procedures use `IN` parameters to pass values into the procedure and `OUT` parameters to return values.
@@ -1354,7 +1355,7 @@ Interacting with stored procedures generally involves passing values back and fo
 Jdbi uses link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] objects which are returned from the various invoke methods of the link:{jdbidocs}/core/statement/Call.html[Call^] object.
 
 When using link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] with stored procedures, the link:{jdbidocs}/core/statement/Call.html[Call^] statement *must* be managed.
-Calling link:{jdkdocs}/java.base/java/lang/AutoCloseable.html#close()[close()^] on the statement terminates the operation and release all resources.
+Calling link:{jdkdocs}/java.base/java/lang/AutoCloseable.html#close()[close()^] on the statement, or on the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] that it returned, terminates the operation and releases all resources.
 
 Closing the stream or iterator associated with an object returned by link:{jdbidocs}/core/statement/OutParameters.html#getResultSet()[OutParameters#getResultSet()^] or link:{jdbidocs}/core/statement/OutParameters.html#getRowSet(int)[OutParameters#getRowSet()^] is *not* sufficient as the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object may hold multiple result sets.
 
@@ -1403,8 +1404,9 @@ link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Cal
 // process the OutParameters within the handle callback
 String result  = jdbi.withHandle(handle -> {
     Call call = handle.createCall("{call some_procedure()}");
-    OutParameters out = call.invoke();
-    return out.getString("result");
+    try (OutParameters out = call.invoke()) {
+        return out.getString("result");
+    }
 });
 ----
 
@@ -1413,9 +1415,23 @@ String result  = jdbi.withHandle(handle -> {
 // use a callback method from the Call statement
 String result  = jdbi.withHandle(handle -> {
     Call call = handle.createCall("{call some_procedure()}");
-    return call.invoke(out -> out.getString("result"));
+    return call.invoke((OutParameters out) -> out.getString("result"));
 });
 ----
+
+link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Consumer)[Call#invoke(Consumer)^] and link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Call#invoke(Function)^] close the statement after the callback runs, so the callback must not keep a reference to the OutParameters or a lazy result from them.
+link:{jdbidocs}/core/statement/Call.html#invoke()[Call#invoke()^] leaves the statement open until you close the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^].
+link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] is `AutoCloseable`, so use try-with-resources, or use one of the callback methods above:
+
+[source,java,indent=0]
+----
+try (OutParameters out = handle.createCall("{call some_procedure()}").invoke()) {
+    String result = out.getString("result");
+}
+----
+
+Closing the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] closes the statement and removes it from the handle if it is attached.
+It does nothing if the statement is already closed, and reading from closed link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] throws an link:{jdbidocs}/core/statement/UnableToExecuteStatementException.html[UnableToExecuteStatementException^].
 
 ==== Attaching statements to the handle lifecycle
 
@@ -1471,8 +1487,9 @@ try (Handle handle = jdbi.open()) {
 }
 ----
 
-As a special case, any method on the Jdbi object that takes a callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]) attaches statements created in the callback by default to the handle passed into the callback.
-These handles are fully managed and will be closed when the callback exits.
+As a special case, any method on the Jdbi object that takes a callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^]) attaches statements created in the callback by default to the handle passed into the callback.
+The same applies to each method call on an link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension.
+These handles are fully managed and are closed when the callback exits. A callback that runs inside another callback uses the handle of the outer callback.
 
 [source,java,indent=0]
 ----
@@ -1483,13 +1500,13 @@ User user = jdbi.withHandle(handle ->
         .one());
 ----
 
-This behavior can be controlled through the link:{jdbidocs}/core/statement/SqlStatements.html#setAttachCallbackStatementsForCleanup(boolean)[setAttachCallbackStatementsForCleanup()^] method.
-If a callback executes a huge number of statements, it may be preferable to manage resources manually:
+This behavior can be controlled through the link:{jdbidocs}/core/statement/SqlStatements.html#setAttachCallbackStatementsForCleanup(boolean)[setAttachCallbackStatementsForCleanup()^] method on the Jdbi configuration.
+The handle of a callback gets this value as its `attachAllStatementsForCleanup` setting, so set that setting to change the behavior for one callback:
 
 [source,java,indent=0]
 ----
 jdbi.useHandle(handle -> {
-    handle.getConfig(SqlStatements.class).setAttachCallbackStatementsForCleanup(false); <1>
+    handle.getConfig(SqlStatements.class).setAttachAllStatementsForCleanup(false); <1>
 
     for (int i = 0; i < 100_000; i++) {
         try (Update update = handle.createUpdate("INSERT INTO users (id, name) VALUES (:id, :name)")) {
@@ -1505,8 +1522,60 @@ jdbi.useHandle(handle -> {
 Modifying this value only changes the setting for the current handle; it does not affect the global setting associated with the Jdbi object that created the handle.
 
 [NOTE]
-While the `attachAllStatementsForCleanup` setting affects all statements created *outside* a Jdbi callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]), *inside* these callbacks, the behavior is controlled by the `attachCallbackStatementsForCleanup` setting.
+While the `attachAllStatementsForCleanup` setting affects all statements created *outside* a Jdbi callback (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^] and link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension methods), *inside* these callbacks, the behavior is controlled by the `attachCallbackStatementsForCleanup` setting.
+A value of `attachAllStatementsForCleanup` that an extension method or a configuration customizer sets, or that the callback sets on its handle, takes precedence.
 The default value for the `attachAllStatementsForCleanup` is `false` while the default value for `attachCallbackStatementsForCleanup` is `true`.
+
+==== Reporting statements that the handle cleans up
+
+Attaching statements cleans up the statements that the code did not close, but it does this silently.
+To find these statements, register a link:{jdbidocs}/core/HandleListener.html[HandleListener^] that implements the link:{jdbidocs}/core/HandleListener.html#statementLeaked(org.jdbi.v3.core.Handle,org.jdbi.v3.core.statement.StatementContext)[statementLeaked^] method (Beta).
+When a handle closes, it calls this method for each attached statement that is still open, before it closes the statement:
+
+[source,java,indent=0]
+----
+jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+    @Override
+    public void statementLeaked(Handle handle, StatementContext context) {
+        LOG.warn("{} was not closed, extension method: {}", context.describeJdbiStatementType(), context.getExtensionMethod());
+    }
+});
+----
+
+* Handle close cleans up and reports attached statements only. If the code does not close a statement that is not attached, its context stays open.
+SqlObject `@SqlQuery`, `@SqlUpdate`, `@SqlBatch`, `@SqlCall` and `@SqlScript` methods attach their statements whatever the attach settings are, so a leak of such a statement is always reported.
+* A statement that closed and did not run again since is not reported, also when the code attached it after it closed.
+* Every attached statement that the code leaves to the handle is reported, also when the code does this on purpose, for example with a lazy result that it does not read to the end (such as the `findAny` example earlier in this section).
+* `OutParameters` from `Call#invoke()` or from an `@SqlCall` method keep their statement open until the code closes them, so the handle reports `OutParameters` that are not closed. The statement type of such a report is `Call` (`StatementContext#describeJdbiStatementType()`). Close the `OutParameters`, for example with try-with-resources, and the handle does not report them.
+* A listener that throws an exception or an `Error` (for example an `AssertionError`) does not stop the cleanup, and the other listeners are still called. The handle closes all statements and its connection, then `close()` throws a link:{jdbidocs}/core/CloseException.html[CloseException^]. If closing the connection fails, or if the handle still has an open transaction and the `forceEndTransactions` setting of link:{jdbidocs}/core/Handles.html[Handles^] is on (the default), `close()` throws that `CloseException` or `TransactionException` instead, with the listener exception attached as suppressed. Use a throwing listener in tests of code that closes all of its statements.
+* The raw SQL of a statement can contain literal values. Take care before you log it.
+* `Handle#clean()` closes attached statements without a report.
+* Do not create statements on the handle in the `statementLeaked` method. The connection is still open, so such a statement runs, but the handle no longer cleans up its statements: a statement that the listener does not close stays open after the handle closed.
+* Jdbi does not record where a statement was created, because this is too expensive to do for every statement. To find it, record a stack trace in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCreated(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCreated^], remove it in link:{jdbidocs}/core/statement/StatementContextListener.html#contextCleaned(org.jdbi.v3.core.statement.StatementContext)[StatementContextListener#contextCleaned^], and look it up in the `statementLeaked` method. Without the removal, the map holds every statement that the code ever created:
++
+[source,java,indent=0]
+----
+Map<StatementContext, Throwable> creators = new ConcurrentHashMap<>();
+jdbi.getConfig(SqlStatements.class).addContextListener(new StatementContextListener() {
+    @Override
+    public void contextCreated(StatementContext context) {
+        creators.put(context, new Throwable("statement created here"));
+    }
+
+    @Override
+    public void contextCleaned(StatementContext context) {
+        creators.remove(context);
+    }
+});
+jdbi.getConfig(Handles.class).addListener(new HandleListener() {
+    @Override
+    public void statementLeaked(Handle handle, StatementContext context) {
+        LOG.warn("{} was not closed", context.describeJdbiStatementType(), creators.get(context));
+    }
+});
+----
++
+A statement that is not attached and that the code does not close stays in the map, because its context never closes.
 
 == Arguments
 
@@ -1554,6 +1623,9 @@ It is also possible to create custom parsers for named arguments.
 Mixing named and positional arguments is not allowed, as it would become confusing very quickly.
 
 === Supported Argument Types
+
+Argument types apply to values bound to a statement.
+For types that can be read from a result set, see <<Column Mappers>>.
 
 Out of the box, Jdbi supports the following types as SQL statement arguments:
 
@@ -2114,13 +2186,35 @@ Out of the box, column mappers are registered for the following types:
 * java.math: `BigDecimal`
 * `byte[]` arrays (e.g. for BLOB or VARBINARY columns)
 * java.net: `InetAddress`, `URL`, and `URI`
-* java.sql: `Timestamp`
+* java.sql: `Date`, `Time`, and `Timestamp`
 * java.time: `Instant`, `LocalDate`, `LocalDateTime`, `LocalTime`,
-`OffsetDateTime`, `ZonedDateTime`, and `ZoneId`
+`OffsetDateTime`, `OffsetTime`, `ZonedDateTime`, `ZoneId`, and `ZoneOffset`
 * java.util: `UUID`
 * `java.util.Collection` and Java arrays (for array columns).
 Some additional setup may be required depending on the type of array element--see
 <<SQL Arrays>>.
+
+Use `LocalDate` to read a SQL `DATE` column. For example, given a table
+that stores a due date:
+
+[source,java]
+----
+LocalDate dueDate = handle.createQuery("SELECT due_date FROM tasks WHERE id = :id")
+    .bind("id", taskId)
+    .mapTo(LocalDate.class)
+    .one();
+----
+
+Jdbi versions before 3.52.1 have no built-in column mapper for `java.sql.Date` or `java.sql.Time`.
+On those versions, upgrade or register a column mapper:
+
+[source,java]
+----
+jdbi.registerColumnMapper(java.sql.Date.class,
+    (resultSet, column, context) -> resultSet.getDate(column));
+jdbi.registerColumnMapper(java.sql.Time.class,
+    (resultSet, column, context) -> resultSet.getTime(column));
+----
 
 [NOTE]
 The binding and mapping method for enum values can be controlled via the link:{jdbidocs}/core/enums/Enums.html[Enums^] config, as well as the annotations link:{jdbidocs}/core/enums/EnumByName.html[@EnumByName^], link:{jdbidocs}/core/enums/EnumByOrdinal.html[@EnumByOrdinal^], and link:{jdbidocs}/core/enums/DatabaseValue.html[@DatabaseValue^].
@@ -3841,7 +3935,7 @@ If this setting is `true`, then statements are attached by default.
 
 | attachCallbackStatementsForCleanup
 ^| boolean ^| `true`
-<| Similar to `attachAllStatementsForCleanup` but for statements created in any of the Jdbi callback methods (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^]).
+<| Similar to `attachAllStatementsForCleanup` but for statements created in any of the Jdbi callback methods (link:{jdbidocs}/core/Jdbi.html#withHandle(org.jdbi.v3.core.HandleCallback)[withHandle^], link:{jdbidocs}/core/Jdbi.html#useHandle(org.jdbi.v3.core.HandleConsumer)[useHandle^], link:{jdbidocs}/core/Jdbi.html#inTransaction(org.jdbi.v3.core.HandleCallback)[inTransaction^], link:{jdbidocs}/core/Jdbi.html#useTransaction(org.jdbi.v3.core.HandleConsumer)[useTransaction^], link:{jdbidocs}/core/Jdbi.html#withExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionCallback)[withExtension^], link:{jdbidocs}/core/Jdbi.html#useExtension(java.lang.Class,org.jdbi.v3.core.extension.ExtensionConsumer)[useExtension^]) and in link:{jdbidocs}/core/Jdbi.html#onDemand(java.lang.Class)[on-demand^] extension methods.
 
 
 | queryTimeout
@@ -4361,14 +4455,19 @@ link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object:
 [source,java,indent=0]
 ----
 db.useExtension(OrderDao.class, orderDao -> {
-    OutParameters outParams = orderDao.prepareOrderFromCart(cartId);
-    long orderId = outParams.getLong("orderId");
-    double orderTotal = outParams.getDouble("orderTotal");
-    ...
+    try (OutParameters outParams = orderDao.prepareOrderFromCart(cartId)) {
+        long orderId = outParams.getLong("orderId");
+        double orderTotal = outParams.getDouble("orderTotal");
+        ...
+    }
 });
 ----
 
 link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] supports <<sql-call-consumer-arguments, special arguments>> for link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] processing.
+
+A method that returns `void` or takes a consumer or function argument closes the statement when it returns.
+A method that returns link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] leaves the statement open until you close the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^].
+Close them with try-with-resources, as in the example above.
 
 ==== @SqlScript
 
@@ -6724,16 +6823,68 @@ Jdbi provides support for collecting telemetry about executed database statement
 === JDK Flight Recorder
 
 The link:https://en.wikipedia.org/wiki/JDK_Flight_Recorder[JDK Flight Recorder^] provides a lightweight event recorder mechanism suitable to enable in production.
-When active, Jdbi will record a `jdbi.statement` event for every statement executed, indicating the timestamp, duration, executed sql, and parameters.
+When active, Jdbi will record a `jdbi.statement` event for every statement executed, indicating the timestamp, duration, executed sql, and number of mapped rows.
 
 Configuration to limit large amounts of data recorded is available on the `SqlStatements` configuration class.
 
+[#telemetry-bindings]
+=== Bound values
+
+Bound values often contain personal data or secrets.
+By default, JFR events and OpenTelemetry spans do not record them.
+To record them, set `includeBindingsInTelemetry`:
+
+[source,java,indent=0]
+----
+jdbi.getConfig(SqlStatements.class).setIncludeBindingsInTelemetry(true);
+----
+
+Values that `@Define` or `define()` adds to the SQL text are part of the SQL text, and telemetry records them even when bound values are excluded.
+
+With this setting off, JFR events and OpenTelemetry spans do not hold bound values.
+The spans never record an exception message.
+
+Exception messages are separate, and this setting does not change them.
+By default, the message of a `StatementException` contains the bound values, so they can go to logs and to error trackers.
+The message rendering `MessageRendering.NONE` of `StatementExceptions` removes the statement details that Jdbi adds, but it does not keep all values out of exception messages:
+
+* The message still includes the message of the cause. A driver message can hold values. For example, the PostgreSQL JDBC driver adds the server `Detail`, which can show row values, unless the connection sets `logServerErrorDetail=false`.
+* A statement that misses a named or positional parameter fails with a message that contains the binding.
+
+[#opentelemetry-tracing]
 === OpenTelemetry Tracing
 
 The link:https://opentelemetry.io/[OpenTelemetry^] project provides a SDK to implement distributed tracing.
 Installing the link:{jdbidocs}/opentelemetry/JdbiOpenTelemetryPlugin.html[JdbiOpenTelemetryPlugin^]
-from the `jdbi3-opentelemetry` artifact will cause Jdbi statements to emit trace spans recording data similarly as JFR events above.
+from the `jdbi3-opentelemetry` artifact will cause Jdbi statements to emit trace spans.
 Additionally, it will add the trace id to JFR events.
+
+The spans follow the link:https://opentelemetry.io/docs/specs/semconv/db/database-spans/[database client span semantic conventions^], so trace backends show them as database calls:
+
+* The span kind is `CLIENT`. A `Script` sends its statements as a `Batch` or as separate statements, which have their own spans, so the span of the `Script` is `INTERNAL`. If a JDBC-level instrumentation, for example the OpenTelemetry Java agent, also traces the driver, each statement has two `CLIENT` spans, so enable only one of them.
+* `db.system.name` identifies the database, from `DatabaseMetaData.getDatabaseProductName()`. Jdbi reads it before the span starts, so samplers can see it, and keeps the first successful read for each `Jdbi` instance. A known product has its well-known value, for example `postgresql` or `h2database`. For another product, the value is the product name in lowercase. If the metadata or the product name is null, the product name is blank, or the read fails, the span of that statement has the value `other_sql`, and the next statement reads the product name again.
+* `db.query.text` is the rendered SQL, with the named parameter placeholders. The spans of a `Batch` and of a `Script`, and of a statement that fails before Jdbi renders its SQL, do not have it. `SqlStatements.setJfrSqlMaxLength()`, the limit of JFR events, also limits its length. Jdbi does not sanitize it, so it contains the literals of the SQL and the values that `@Define` or `define()` adds. The semantic conventions say that a span should not record such text by default. The default records it, as earlier versions did. If the SQL text can contain personal data or secrets, turn it off:
++
+[source,java,indent=0]
+----
+jdbi.getConfig(OpenTelemetryConfig.class).setIncludeQueryText(false);
+----
++
+A `Script` runs its statements with the configuration of its `Handle`, so set this on the `Handle` or the `Jdbi` to cover them.
+* `db.response.returned_rows` is the number of mapped rows of a query, or of a statement that returns generated keys. The semantic conventions make this attribute opt-in, so spans have it only when `OpenTelemetryConfig` enables it:
++
+[source,java,indent=0]
+----
+jdbi.getConfig(OpenTelemetryConfig.class).setIncludeReturnedRows(true);
+----
+* A statement from a SQL Object method has the `db.query.summary` `Type.method`, for example `UserDao.findById`. For a batch, the semantic conventions add the prefix `BATCH`: a `Batch` or a `PreparedBatch` has the summary `BATCH Type.method`, for example `BATCH UserDao.insertAll`, or `BATCH` outside a SQL Object method. The summary is also the span name. Other spans have the `db.system.name` as their name.
+* When the statement fails, in its execution or in the reading or mapping of its results, the span status is `ERROR`. An exception from a callback that the caller gives to `collectRows`, `reduceRows`, `reduceResultSet`, or `scanResultSet` also marks the span, unless a custom `ResultSetScanner` closes the context before it records the failure. The span of a `Script` is also `ERROR` when one of its statements fails, and so is the span of a SQL Object method that fails before its statement runs, for example on an empty `@BindList`. An exception from other code of the caller does not mark the span, for example from the code in `ResultIterable.forEach`, `collect`, `reduce`, `map`, `filter`, a stream operation, `useIterator`, `withIterator`, or `Call.invoke(Function)` or `invoke(Consumer)`. The checks of the result shape after mapping, for example `ResultIterable.one()` or `ResultIterable.collectInto(Optional)` on two rows, do not mark the span either. If a `SQLException` caused the failure, `db.response.status_code` is its vendor error code for MySQL, MariaDB, Microsoft SQL Server, IBM Db2, and Oracle (as `ORA-nnnnn`), and its SQLSTATE for other databases. If the `SQLException` has no SQLSTATE, the status code is its vendor error code, unless that is 0. `error.type` is the status code if there is one, else the class name of the `SQLException`, else the class name of the exception or error that failed the statement. A `SqlExceptionHandler` that replaces the exception does not change these values. The span does not record the exception message, because a message can contain row data.
+* When <<telemetry-bindings,bound values>> are included, the argument of each parameter of the SQL is a `db.query.parameter.<key>` attribute, so the keys match the placeholders in `db.query.text`. The key is the parameter name, or the 0-based position of a positional parameter. Arguments from `bindBean`, `bindMap`, and other argument finders are included. The span asks the argument finders again when it ends, so a bean getter runs again, and a recorded value can differ from the value that Jdbi sent to the database. A span that the sampler drops records no attributes and does not ask the argument finders again. Arguments that the SQL does not use and the arguments of batches are not recorded. `SqlStatements.setJfrParamMaxLength()` limits the length of each value.
+
+Jdbi does not parse SQL, so the spans do not have `db.operation.name` or `db.collection.name`.
+
+An exception in telemetry does not fail a statement. If the database metadata or OpenTelemetry throws an exception, the plugin logs it at debug level, and the statement continues without that span or attribute.
+With the no-op OpenTelemetry, for example when no SDK sets `GlobalOpenTelemetry`, the plugin does not register a listener, so statements do no tracing work.
 
 == Third-Party Integration
 
@@ -10268,16 +10419,20 @@ An example alternate use is to just return the number of rows modified, as in an
 ----
 public static ResultProducer<Integer> returningUpdateCount() {
     return (statementSupplier, ctx) -> {
-        try {
-            return statementSupplier.get().getUpdateCount();
-        } finally {
-            ctx.close();
+        try (StatementContext context = ctx) {
+            try {
+                return statementSupplier.get().getUpdateCount();
+            } catch (Exception e) {
+                context.recordFailure(e);
+                throw e;
+            }
         }
     };
 }
 ----
 
 If you acquire the lazy statement, you are responsible for ensuring that the context is closed eventually to release database resources.
+If the production of the result fails, record the failure with `StatementContext.recordFailure()` before the context closes, so that telemetry such as a trace span sees it.
 
 Most users will not need to implement the *ResultProducer* interface.
 

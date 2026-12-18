@@ -32,6 +32,7 @@ import org.jdbi.v3.core.extension.ExtensionContext;
 import org.jdbi.v3.core.extension.ExtensionMethod;
 import org.jdbi.v3.core.extension.Extensions;
 import org.jdbi.v3.core.extension.NoSuchExtensionException;
+import org.jdbi.v3.core.internal.AttachedStatementCleanable;
 import org.jdbi.v3.core.internal.exceptions.ThrowableSuppressor;
 import org.jdbi.v3.core.result.ResultBearing;
 import org.jdbi.v3.core.statement.Batch;
@@ -41,7 +42,9 @@ import org.jdbi.v3.core.statement.MetaData;
 import org.jdbi.v3.core.statement.PreparedBatch;
 import org.jdbi.v3.core.statement.Query;
 import org.jdbi.v3.core.statement.Script;
+import org.jdbi.v3.core.statement.SqlStatements;
 import org.jdbi.v3.core.statement.StatementBuilder;
+import org.jdbi.v3.core.statement.StatementContext;
 import org.jdbi.v3.core.statement.Update;
 import org.jdbi.v3.core.transaction.TransactionException;
 import org.jdbi.v3.core.transaction.TransactionHandler;
@@ -128,6 +131,22 @@ public class Handle implements Closeable, Configurable<Handle> {
      */
     public Jdbi getJdbi() {
         return jdbi;
+    }
+
+    /**
+     * Returns whether statements created on this handle are attached to it for cleanup by default. The value is
+     * {@link SqlStatements#isAttachAllStatementsForCleanup()} in the configuration of the handle itself, not in the configuration
+     * of an extension method. A statement uses this value if its own configuration inherits the value unchanged from the
+     * {@link Jdbi} configuration, for example in a method of an {@link Jdbi#onDemand on-demand} extension. A value that an extension method
+     * or a configuration customizer sets applies to its statements instead.
+     *
+     * @return true if statements created on this handle are attached to it for cleanup by default
+     *
+     * @since 3.56.0
+     */
+    @Beta
+    public boolean isAttachAllStatementsForCleanup() {
+        return defaultExtensionContext.getConfig().get(SqlStatements.class).isAttachAllStatementsForCleanup();
     }
 
     /**
@@ -228,7 +247,8 @@ public class Handle implements Closeable, Configurable<Handle> {
     /**
      * Closes the handle, its connection, and any other database resources it is holding.
      *
-     * @throws CloseException       if any resources throw exception while closing
+     * @throws CloseException       if any resources throw exception while closing, or if a
+     *                              {@link HandleListener#statementLeaked(Handle, StatementContext)} call throws
      * @throws TransactionException if called while the handle has a transaction open. The open transaction will be
      *                              rolled back.
      */
@@ -245,7 +265,7 @@ public class Handle implements Closeable, Configurable<Handle> {
         try {
             ThrowableSuppressor throwableSuppressor = new ThrowableSuppressor();
 
-            doClean(throwableSuppressor);
+            doClean(throwableSuppressor, true);
 
             try {
                 cleanConnection(doForceEndTransactions);
@@ -269,7 +289,7 @@ public class Handle implements Closeable, Configurable<Handle> {
     public void clean() {
         ThrowableSuppressor throwableSuppressor = new ThrowableSuppressor();
 
-        doClean(throwableSuppressor);
+        doClean(throwableSuppressor, false);
 
         throwableSuppressor.throwIfNecessary();
     }
@@ -288,7 +308,7 @@ public class Handle implements Closeable, Configurable<Handle> {
         }
     }
 
-    private void doClean(ThrowableSuppressor throwableSuppressor) {
+    private void doClean(ThrowableSuppressor throwableSuppressor, boolean reportLeakedStatements) {
         List<Cleanable> cleanablesCopy;
 
         synchronized (cleanables) {
@@ -299,6 +319,10 @@ public class Handle implements Closeable, Configurable<Handle> {
         Collections.reverse(cleanablesCopy);
 
         for (Cleanable cleanable : cleanablesCopy) {
+            if (reportLeakedStatements && cleanable instanceof AttachedStatementCleanable attached && attached.isStatementOpen()) {
+                StatementContext context = attached.getContext();
+                handleListeners.forEach(listener -> throwableSuppressor.suppressAppend(() -> listener.statementLeaked(this, context)));
+            }
             throwableSuppressor.suppressAppend(cleanable::close);
         }
     }

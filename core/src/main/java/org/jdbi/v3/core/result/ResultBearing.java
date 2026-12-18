@@ -58,7 +58,11 @@ public interface ResultBearing {
                 try {
                     return resultSetScanner.scanResultSet(resultSetSupplier, ctx);
                 } catch (SQLException e) {
+                    ctx.recordFailure(e);
                     throw new ResultSetException("Error reading result set", e, ctx);
+                } catch (Exception | Error e) {
+                    ctx.recordFailure(e);
+                    throw e;
                 }
             }
         };
@@ -66,6 +70,12 @@ public interface ResultBearing {
 
     /**
      * Invokes the mapper with a result set supplier, and returns the value returned by the mapper.
+     * <p>
+     * This method does not close the statement context, because the returned value can still read the result set.
+     * The scanner owns the lifetime of the context: a scanner that reads the result set before it returns must close the
+     * context, as described in {@link ResultSetScanner#scanResultSet(Supplier, StatementContext)}. Use
+     * {@link #reduceResultSet(Object, ResultSetAccumulator)} to read all rows and close the context in one call.
+     *
      * @param resultSetScanner result set scanner
      * @param <R> result type returned by the mapper.
      * @return the value returned by the mapper.
@@ -225,20 +235,22 @@ public interface ResultBearing {
      * @see RowReducer
      */
     default <C, R> Stream<R> reduceRows(RowReducer<C, R> rowReducer) {
-        return scanResultSet((resultSetSupplier, context) -> {
-            try (StatementContext ctx = context) {
-                ResultSet resultSet = resultSetSupplier.get();
-                RowView rowView = new RowViewImpl(resultSet, ctx);
+        return scanResultSet(closingContext((resultSetSupplier, ctx) -> {
+            ResultSet resultSet = resultSetSupplier.get();
+            RowView rowView = new RowViewImpl(resultSet, ctx);
 
-                C container = rowReducer.container();
+            C container = rowReducer.container();
+            long rows = 0;
+            try {
                 while (resultSet.next()) {
+                    rows++;
                     rowReducer.accumulate(container, rowView);
                 }
-                return rowReducer.stream(container).onClose(ctx::close);
-            } catch (SQLException e) {
-                throw new UnableToProduceResultException(e, context);
+            } finally {
+                ctx.setMappedRows(rows);
             }
-        });
+            return rowReducer.stream(container).onClose(ctx::close);
+        }));
     }
 
     /**
@@ -266,20 +278,22 @@ public interface ResultBearing {
      * @return the final {@code U}
      */
     default <U> U reduceRows(U seed, BiFunction<U, RowView, U> accumulator) {
-        return scanResultSet((resultSetSupplier, context) -> {
-            try (StatementContext ctx = context) {
-                ResultSet resultSet = resultSetSupplier.get();
-                RowView rowView = new RowViewImpl(resultSet, ctx);
+        return scanResultSet(closingContext((resultSetSupplier, ctx) -> {
+            ResultSet resultSet = resultSetSupplier.get();
+            RowView rowView = new RowViewImpl(resultSet, ctx);
 
-                U result = seed;
+            U result = seed;
+            long rows = 0;
+            try {
                 while (resultSet.next()) {
+                    rows++;
                     result = accumulator.apply(result, rowView);
                 }
-                return result;
-            } catch (SQLException e) {
-                throw new UnableToProduceResultException(e, context);
+            } finally {
+                ctx.setMappedRows(rows);
             }
-        });
+            return result;
+        }));
     }
 
     /**
@@ -292,19 +306,21 @@ public interface ResultBearing {
      * @return the final {@code U}
      */
     default <U> U reduceResultSet(U seed, ResultSetAccumulator<U> accumulator) {
-        return scanResultSet((resultSetSupplier, context) -> {
-            try (StatementContext ctx = context) {
-                ResultSet resultSet = resultSetSupplier.get();
+        return scanResultSet(closingContext((resultSetSupplier, ctx) -> {
+            ResultSet resultSet = resultSetSupplier.get();
 
-                U result = seed;
+            U result = seed;
+            long rows = 0;
+            try {
                 while (resultSet.next()) {
+                    rows++;
                     result = accumulator.apply(result, resultSet, ctx);
                 }
-                return result;
-            } catch (SQLException e) {
-                throw new UnableToProduceResultException(e, context);
+            } finally {
+                ctx.setMappedRows(rows);
             }
-        });
+            return result;
+        }));
     }
 
     /**
@@ -319,23 +335,25 @@ public interface ResultBearing {
      * @return the result of the collection
      */
     default <A, R> R collectRows(Collector<RowView, A, R> collector) {
-        return scanResultSet((resultSetSupplier, context) -> {
-            try (StatementContext ctx = context) {
-                ResultSet resultSet = resultSetSupplier.get();
-                RowView rowView = new RowViewImpl(resultSet, ctx);
+        return scanResultSet(closingContext((resultSetSupplier, ctx) -> {
+            ResultSet resultSet = resultSetSupplier.get();
+            RowView rowView = new RowViewImpl(resultSet, ctx);
 
-                A accumulator = collector.supplier().get();
+            A accumulator = collector.supplier().get();
 
-                BiConsumer<A, RowView> consumer = collector.accumulator();
+            BiConsumer<A, RowView> consumer = collector.accumulator();
+            long rows = 0;
+            try {
                 while (resultSet.next()) {
+                    rows++;
                     consumer.accept(accumulator, rowView);
                 }
-
-                return collector.finisher().apply(accumulator);
-            } catch (SQLException e) {
-                throw new UnableToProduceResultException(e, context);
+            } finally {
+                ctx.setMappedRows(rows);
             }
-        });
+
+            return collector.finisher().apply(accumulator);
+        }));
     }
 
     /**
@@ -402,5 +420,21 @@ public interface ResultBearing {
 
             return ResultIterable.of(resultSetSupplier, rowMapper, ctx).collect(collector);
         });
+    }
+
+    // The context must record the failure before it closes, because its cleanables, such as a trace span, run on close.
+    private static <R> ResultSetScanner<R> closingContext(final ResultSetScanner<R> scanner) {
+        return (resultSetSupplier, context) -> {
+            try (StatementContext ctx = context) {
+                try {
+                    return scanner.scanResultSet(resultSetSupplier, ctx);
+                } catch (Exception | Error e) {
+                    ctx.recordFailure(e);
+                    throw e;
+                }
+            } catch (SQLException e) {
+                throw new UnableToProduceResultException(e, context);
+            }
+        };
     }
 }
