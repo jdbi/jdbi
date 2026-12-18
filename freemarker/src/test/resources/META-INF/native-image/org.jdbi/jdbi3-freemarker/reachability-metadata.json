@@ -2,6 +2,7 @@
   "reflection": [
     {"type":{"proxy":["org.jdbi.v3.freemarker.BindBeanListTest$SomethingByArray"]}},
     {"type":{"proxy":["org.jdbi.v3.freemarker.BindBeanListTest$SomethingByIterable"]}},
+    {"type":{"proxy":["org.jdbi.v3.freemarker.BindBeanListTest$SomethingByIterator"]}},
     {"type":{"proxy":["org.jdbi.v3.freemarker.BindBeanListTest$SomethingByVarargs"]}},
     {"type":{"proxy":["org.jdbi.v3.freemarker.BindBeanListTest$SomethingWithExplicitAttributeName"]}},
     {"type":{"proxy":["org.jdbi.v3.freemarker.BindListNullPostgresTest$SomethingByIterableHandleNull"]}},
