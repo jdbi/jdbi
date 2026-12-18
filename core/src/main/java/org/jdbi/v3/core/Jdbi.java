@@ -396,8 +396,9 @@ public class Jdbi implements Configurable<Jdbi> {
     }
 
     /**
-     * Opens a handle for a Jdbi callback method or an on-demand extension. Statements on this handle attach to it for cleanup
-     * as {@link SqlStatements#isAttachCallbackStatementsForCleanup()} says.
+     * Opens a handle for a Jdbi callback method or an on-demand extension, with
+     * {@link SqlStatements#setAttachAllStatementsForCleanup(boolean)} set to
+     * {@link SqlStatements#isAttachCallbackStatementsForCleanup()}.
      */
     Handle openCallbackHandle() {
         Handle handle = open();
