@@ -13,13 +13,12 @@
  */
 package org.jdbi.v3.json.internal;
 
-import java.lang.reflect.Type;
 import java.util.Optional;
 import java.util.function.Function;
 
 import org.jdbi.v3.core.argument.Argument;
-import org.jdbi.v3.core.argument.ArgumentFactory;
 import org.jdbi.v3.core.argument.Arguments;
+import org.jdbi.v3.core.argument.QualifiedArgumentFactory;
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.internal.JdbiOptionals;
 import org.jdbi.v3.core.qualifier.QualifiedType;
@@ -30,10 +29,11 @@ import org.jdbi.v3.json.JsonConfig;
 import org.jdbi.v3.json.JsonMapper.TypedJsonMapper;
 
 /**
- * converts a value object to json text and delegates to another factory to perform the {@code (@Json) String} binding
+ * converts a value object to json text and delegates to another factory to perform the
+ * {@code @EncodedJson String} binding.
+ * Matches any type qualified with {@code @Json}, including types with additional qualifiers.
  */
-@Json
-public class JsonArgumentFactory implements ArgumentFactory.Preparable {
+public class JsonArgumentFactory implements QualifiedArgumentFactory.Preparable {
     public static final QualifiedType<String> ENCODED_JSON = QualifiedType.of(String.class).with(EncodedJson.class);
 
     private static final String JSON_NOT_STORABLE = String.format(
@@ -42,7 +42,24 @@ public class JsonArgumentFactory implements ArgumentFactory.Preparable {
     );
 
     @Override
-    public Optional<Function<Object, Argument>> prepare(Type type, ConfigRegistry config) {
+    public Optional<Argument> build(QualifiedType<?> type, Object value, ConfigRegistry config) {
+        if (!type.hasQualifier(Json.class)) {
+            return Optional.empty();
+        }
+        return Optional.of(binderFor(type, config).apply(value));
+    }
+
+    // Prepares only plain @Json. A type with more qualifiers goes through build for each value, so that a factory
+    // that the user registers later for that exact type takes precedence, also when it is not Preparable.
+    @Override
+    public Optional<Function<Object, Argument>> prepare(QualifiedType<?> type, ConfigRegistry config) {
+        if (!type.hasQualifier(Json.class) || !type.equals(type.with(Json.class))) {
+            return Optional.empty();
+        }
+        return Optional.of(binderFor(type, config));
+    }
+
+    private Function<Object, Argument> binderFor(QualifiedType<?> type, ConfigRegistry config) {
         TypedJsonMapper mapper = config.get(JsonConfig.class).getJsonMapper().forType(type, config);
         Arguments a = config.get(Arguments.class);
         // look for specialized json support first, revert to simple String binding if absent
@@ -50,10 +67,10 @@ public class JsonArgumentFactory implements ArgumentFactory.Preparable {
                 () -> a.prepareFor(ENCODED_JSON),
                 () -> a.prepareFor(String.class))
             .orElseThrow(() -> new UnableToCreateStatementException(JSON_NOT_STORABLE));
-        return Optional.of((Function<Object, Argument>) value -> {
+        return value -> {
             String nullableJson = value == null ? null : mapper.toJson(value, config);
             String json = "null".equals(nullableJson) ? null : nullableJson; // json null -> sql null
             return bindJson.apply(json);
-        });
+        };
     }
 }

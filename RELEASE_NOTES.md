@@ -77,6 +77,12 @@
   next. Each row now binds with the argument factory for its own value type. Behavior change: a row whose value type
   differs from the first row now binds as it would outside a batch, so a plain `String` after `bindNVarchar` binds
   as `VARCHAR` (#1968, #2078, thanks @seonwooj0810 !)
+- Bind and map a `@Json` type that carries more qualifiers, e.g. `@Json @Shouting String`. Before, the JSON
+  factories did not match such a type. The new `JsonMapper#forType(QualifiedType, ConfigRegistry)` receives
+  all qualifiers, and its default implementation calls the existing `forType(Type, ConfigRegistry)`. The Moshi mapper
+  passes each `@JsonQualifier` annotation to Moshi. A Moshi qualifier annotation that is also annotated with Jdbi's
+  `@Qualifier` now selects its Moshi adapter for Java and Kotlin properties. Behavior change: an enum type with `@Json`
+  and another qualifier now binds and maps as JSON, not by name or ordinal (#2824)
 
 # 3.55.0
 
