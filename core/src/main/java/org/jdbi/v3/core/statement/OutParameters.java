@@ -30,20 +30,41 @@ import static java.lang.String.format;
 
 /**
  * Holds all output parameters from a stored procedure call using {@link Call}.
- * Since output parameters can themselves be streaming result sets or cursors, it is important
- * to consume your OutParameters before closing the Call or Handle they came from.
+ * The output parameters read from the open statement of the call, and they can be result sets or cursors.
+ * Close the OutParameters when you are done with them, for example with try-with-resources. This closes the statement
+ * of the call. Reading from OutParameters whose statement is closed throws an exception.
  *
  * @see Call
  * @see java.sql.CallableStatement
  */
-public class OutParameters {
+public class OutParameters implements AutoCloseable {
     private final StatementContext ctx;
     private final ResultBearing resultSet;
     private final ParameterValueMap map = new ParameterValueMap();
+    private volatile boolean closed;
 
-    OutParameters(ResultBearing resultSet, StatementContext ctx) {
-        this.resultSet = resultSet;
+    OutParameters(Supplier<ResultSet> resultSetSupplier, StatementContext ctx) {
         this.ctx = ctx;
+        this.resultSet = ResultBearing.of(ResultSetSupplier.notClosingContext(() -> {
+            checkOpen();
+            return resultSetSupplier.get();
+        }), ctx);
+        // the statement context closes when these OutParameters, the call or the handle close it
+        ctx.addCleanable(() -> closed = true);
+    }
+
+    /**
+     * Closes the statement of the call that these output parameters read from, and releases its resources. If the
+     * statement is attached to its handle, this also removes it from the handle. Does nothing if the statement is
+     * already closed, for example by {@link Call#invoke(java.util.function.Function)} or by its handle.
+     *
+     * @since 3.56.0
+     */
+    @Override
+    public void close() {
+        if (!closed) {
+            ctx.close();
+        }
     }
 
     /**
@@ -92,6 +113,7 @@ public class OutParameters {
      */
     @Nullable
     public Object getObject(String name) {
+        checkOpen();
         return map.getValue(name);
     }
 
@@ -103,6 +125,7 @@ public class OutParameters {
      */
     @Nullable
     public Object getObject(int pos) {
+        checkOpen();
         return map.getValue(pos);
     }
 
@@ -126,7 +149,7 @@ public class OutParameters {
      */
     @Nullable
     public String getString(int pos) {
-        Object obj = map.getValue(pos);
+        Object obj = getObject(pos);
         return obj == null ? null : obj.toString();
     }
 
@@ -528,6 +551,12 @@ public class OutParameters {
 
     void putValueSupplier(int index, String key, Supplier<Object> value) {
         map.putValueSupplier(index, key, value);
+    }
+
+    private void checkOpen() {
+        if (closed) {
+            throw new UnableToExecuteStatementException("The OutParameters are closed, because the statement of their Call is closed", ctx);
+        }
     }
 
     private static final class ParameterValueMap {

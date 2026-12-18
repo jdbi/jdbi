@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.jdbi.v3.core.kotlin
+package org.jdbi.v3.core.kotlin.internal
 
 import kotlinx.coroutines.CopyableThreadContextElement
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -23,13 +23,17 @@ import org.jdbi.v3.core.internal.ThreadLocalHandleScope
 import kotlin.coroutines.CoroutineContext
 
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
-internal class CoroutineHandleScope private constructor(var handle: Handle?, private val delegate: HandleScope) :
-    CopyableThreadContextElement<HandleSupplier?>,
+internal class CoroutineHandleScope private constructor(
+    val handle: Handle?,
+    private val delegate: HandleScope,
+    override val key: CoroutineContext.Key<CoroutineHandleScope>
+) : CopyableThreadContextElement<HandleSupplier?>,
     HandleScope {
 
-    override val key: CoroutineContext.Key<CoroutineHandleScope> = Key
+    // A separate key lets coroutine contexts for different Jdbi instances compose.
+    constructor() : this(handle = null, delegate = ThreadLocalHandleScope(), key = Key())
 
-    constructor() : this(handle = null, delegate = ThreadLocalHandleScope())
+    fun forHandle(handle: Handle?): CoroutineHandleScope = CoroutineHandleScope(handle, delegate, key)
 
     override fun updateThreadContext(context: CoroutineContext): HandleSupplier? {
         val oldState: HandleSupplier? = delegate.get()
@@ -53,10 +57,9 @@ internal class CoroutineHandleScope private constructor(var handle: Handle?, pri
         }
     }
 
-    // Copy from the ThreadLocal source of truth at child coroutine launch time. This makes
-    // ThreadLocal writes between resumption of the parent coroutine and the launch of the
-    // child coroutine visible to the child.
-    override fun copyForChild(): CoroutineHandleScope = CoroutineHandleScope(handle = handle, delegate = delegate)
+    // A child coroutine uses the handle bound to this element, not the handle that the
+    // thread local holds when the child starts.
+    override fun copyForChild(): CoroutineHandleScope = CoroutineHandleScope(handle = handle, delegate = delegate, key = key)
 
     override fun mergeForChild(overwritingElement: CoroutineContext.Element): CoroutineContext {
         // Merge operation defines how to handle situations when both
@@ -82,5 +85,5 @@ internal class CoroutineHandleScope private constructor(var handle: Handle?, pri
         delegate.clear()
     }
 
-    companion object Key : CoroutineContext.Key<CoroutineHandleScope>
+    private class Key : CoroutineContext.Key<CoroutineHandleScope>
 }

@@ -21,6 +21,7 @@ import org.jdbi.v3.core.config.Configurable
 import org.jdbi.v3.core.config.JdbiConfig
 import org.jdbi.v3.core.extension.ExtensionCallback
 import org.jdbi.v3.core.extension.ExtensionConsumer
+import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
 import org.jdbi.v3.core.kotlin.internal.KotlinPropertyArguments
 import org.jdbi.v3.core.qualifier.Qualifier
 import org.jdbi.v3.core.result.ResultBearing
@@ -162,8 +163,7 @@ fun getQualifiers(vararg elements: KAnnotatedElement?): Set<Annotation> = elemen
 fun Jdbi.inCoroutineContext(handle: Handle? = null): CoroutineContext.Element {
     val handleScope = this.handleScope
     if (handleScope is CoroutineHandleScope) {
-        handleScope.handle = handle
-        return handleScope
+        return handleScope.forHandle(handle)
     } else {
         throw IllegalStateException("Coroutine support was not enabled!")
     }

@@ -28,8 +28,6 @@ import java.util.function.Supplier;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.argument.Argument;
 import org.jdbi.v3.core.internal.exceptions.Sneaky;
-import org.jdbi.v3.core.result.ResultBearing;
-import org.jdbi.v3.core.result.internal.ResultSetSupplier;
 import org.jdbi.v3.core.statement.ArgumentBinder.ArgumentFactoryLocator;
 
 /**
@@ -119,31 +117,13 @@ public class Call extends SqlStatement<Call> {
     }
 
     /**
-     * Invoke the callable statement.  Note that the statement will be cleaned up, so cursor-typed values may not work.
+     * Invoke the callable statement. The returned {@link OutParameters} read from the open statement, so the statement stays open
+     * until you close the {@link OutParameters}, for example with try-with-resources. {@link #invoke(Consumer)} and
+     * {@link #invoke(Function)} close the statement for you.
      *
      * @return the output parameters resulting from the invocation.
      */
     public OutParameters invoke() {
-        return invoke(Function.identity());
-    }
-
-    /**
-     * Invoke the callable statement and process its {@link OutParameters} results.
-     */
-    public void invoke(Consumer<OutParameters> resultConsumer) {
-        invoke((Function<OutParameters, Void>) r -> {
-            resultConsumer.accept(r);
-            return null;
-        });
-    }
-
-    /**
-     * Invoke the callable statement and process its {@link OutParameters} results,
-     * returning a computed value of type {@code T}.
-     */
-    public <T> T invoke(Function<OutParameters, T> resultComputer) {
-        // it is ok to ignore the PreparedStatement returned here. internalExecute registers it to close with the context and the
-        // nullSafeCleanUp below will take care of it.
         internalExecute();
 
         final Supplier<ResultSet> resultSetSupplier = () -> {
@@ -154,9 +134,7 @@ public class Call extends SqlStatement<Call> {
             }
         };
 
-        final ResultBearing resultSet = ResultBearing.of(ResultSetSupplier.notClosingContext(resultSetSupplier), getContext());
-
-        OutParameters out = new OutParameters(resultSet, getContext());
+        OutParameters out = new OutParameters(resultSetSupplier, getContext());
 
         outParamArguments.forEach(outparamArgument -> {
             Supplier<Object> supplier = outparamArgument.supplier((CallableStatement) stmt);
@@ -164,7 +142,28 @@ public class Call extends SqlStatement<Call> {
             out.putValueSupplier(outparamArgument.position - 1, outparamArgument.name, supplier);
         });
 
-        return resultComputer.apply(out);
+        return out;
+    }
+
+    /**
+     * Invoke the callable statement and process its {@link OutParameters} results. Closes the statement after the consumer runs.
+     */
+    public void invoke(Consumer<OutParameters> resultConsumer) {
+        invoke((Function<OutParameters, Void>) out -> {
+            resultConsumer.accept(out);
+            return null;
+        });
+    }
+
+    /**
+     * Invoke the callable statement and process its {@link OutParameters} results,
+     * returning a computed value of type {@code T}. Closes the statement after the function runs, so the result
+     * must not read from the {@link OutParameters}, for example through a lazy result set.
+     */
+    public <T> T invoke(Function<OutParameters, T> resultComputer) {
+        try (Call ignored = this) {
+            return resultComputer.apply(invoke());
+        }
     }
 
     /**
@@ -307,7 +306,11 @@ public class Call extends SqlStatement<Call> {
                         return stmt.getObject(position);
                 }
             } catch (SQLException e) {
+                getContext().recordFailure(e);
                 throw new UnableToExecuteStatementException("Could not get OUT parameter from statement", e, getContext());
+            } catch (Exception | Error e) {
+                getContext().recordFailure(e);
+                throw e;
             }
         }
 
@@ -315,7 +318,11 @@ public class Call extends SqlStatement<Call> {
             try {
                 return stmt.wasNull();
             } catch (SQLException e) {
+                getContext().recordFailure(e);
                 throw new UnableToExecuteStatementException("Could not get OUT parameter from statement", e, getContext());
+            } catch (Exception | Error e) {
+                getContext().recordFailure(e);
+                throw e;
             }
         }
     }

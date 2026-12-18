@@ -13,12 +13,15 @@
  */
 package org.jdbi.v3.mysql;
 
+import java.sql.BatchUpdateException;
 import java.util.List;
 
+import com.mysql.cj.exceptions.MysqlErrorNumbers;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.locator.ClasspathSqlLocator;
 import org.jdbi.v3.core.statement.Script;
 import org.jdbi.v3.core.statement.SqlStatements;
+import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.jdbi.v3.testing.junit5.JdbiExtension;
 import org.jdbi.v3.testing.junit5.tc.JdbiTestcontainersExtension;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +34,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Tag("slow")
 @Testcontainers
@@ -69,9 +73,24 @@ public class TestScript {
             .getResource("scripts/test-issue-2554.sql");
         try (Script script = new Script(h, sql)) {
             int[] outcome = script.execute();
-            assertThat(outcome)
-                .hasSize(5)
-                .containsExactly(0, -1, -1, -1, -1);
+            assertThat(outcome).containsExactly(0, 0, 0, 1, 0);
+        }
+    }
+
+    // With semicolons kept, the BEGIN ... END statement ends in ";", so the rewritten batch contains ";;",
+    // which MySQL rejects. A batch that is not rewritten accepts it, so the failure shows that Connector/J
+    // rewrites the batch, the condition for #2554.
+    @Test
+    void testIssue2554FailsWithSemicolons() {
+        Handle h = extension.getSharedHandle();
+        h.getConfig(SqlStatements.class).setScriptStatementsNeedSemicolon(true);
+        String sql = ClasspathSqlLocator.removingComments()
+            .getResource("scripts/test-issue-2554.sql");
+        try (Script script = new Script(h, sql)) {
+            assertThatThrownBy(script::execute)
+                .isInstanceOf(UnableToExecuteStatementException.class)
+                .cause()
+                .isInstanceOfSatisfying(BatchUpdateException.class, e -> assertThat(e.getErrorCode()).isEqualTo(MysqlErrorNumbers.ER_PARSE_ERROR));
         }
     }
 }

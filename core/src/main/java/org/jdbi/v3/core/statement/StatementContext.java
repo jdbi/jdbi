@@ -74,12 +74,14 @@ public class StatementContext implements Closeable {
     private final Type jdbiStatementType;
 
     private final Set<Cleanable> cleanables = new LinkedHashSet<>();
+    // guarded by cleanables
+    private boolean closed;
 
     private String rawSql;
     private String renderedSql;
     private ParsedSql parsedSql;
     private PreparedStatement statement;
-    private Connection connection;
+    private final Connection connection;
     private Binding binding = new Binding(this);
 
     private volatile boolean returningGeneratedKeys = false;
@@ -89,19 +91,27 @@ public class StatementContext implements Closeable {
     private Instant executionMoment;
     private Instant completionMoment;
     private Instant exceptionMoment;
+    private Throwable failure;
     private volatile long mappedRows;
     private String traceId;
 
     static StatementContext create(final ConfigRegistry config, final ExtensionMethod extensionMethod, final Type jdbiStatementType) {
-        final StatementContext context = new StatementContext(config, extensionMethod, jdbiStatementType);
+        return create(config, extensionMethod, jdbiStatementType, null);
+    }
+
+    static StatementContext create(final ConfigRegistry config, final ExtensionMethod extensionMethod, final Type jdbiStatementType,
+            final Connection connection) {
+        final StatementContext context = new StatementContext(config, extensionMethod, jdbiStatementType, connection);
         context.notifyContextCreated();
         return context;
     }
 
-    private StatementContext(final ConfigRegistry config, final ExtensionMethod extensionMethod, final Type jdbiStatementType) {
+    private StatementContext(final ConfigRegistry config, final ExtensionMethod extensionMethod, final Type jdbiStatementType,
+            final Connection connection) {
         this.config = requireNonNull(config);
         this.extensionMethod = extensionMethod;
         this.jdbiStatementType = jdbiStatementType;
+        this.connection = connection;
     }
 
     /**
@@ -417,11 +427,6 @@ public class StatementContext implements Closeable {
         return statement;
     }
 
-    StatementContext setConnection(Connection connection) {
-        this.connection = connection;
-        return this;
-    }
-
     /**
      * Obtain the JDBC connection being used for this statement
      *
@@ -573,6 +578,33 @@ public class StatementContext implements Closeable {
     }
 
     /**
+     * Returns the first exception or error that failed this statement: in its execution, or in the reading or mapping of its results.
+     * When the database rejects the statement, this is the {@link java.sql.SQLException} from the driver,
+     * even if a {@link SqlExceptionHandler} replaced it.
+     *
+     * @return the first exception or error that failed the statement, or null
+     */
+    @Alpha
+    @Nullable
+    public Throwable getFailure() {
+        return failure;
+    }
+
+    /**
+     * Records an exception that failed this statement, if no exception was recorded before.
+     * Only intended for Jdbi and for result producers to call, before they close this context.
+     *
+     * @param failure the exception or error that failed the statement
+     * @see #getFailure()
+     */
+    @Alpha
+    public void recordFailure(final Throwable failure) {
+        if (this.failure == null) {
+            this.failure = failure;
+        }
+    }
+
+    /**
      * Retrieve the number of mapped rows. Only intended for internal instrumentation to call.
      */
     @Alpha
@@ -624,9 +656,20 @@ public class StatementContext implements Closeable {
      * @param cleanable the Cleanable to clean on close
      */
     public void addCleanable(Cleanable cleanable) {
+        addCleanable(cleanable, true);
+    }
+
+    /**
+     * A statement can run again after its context closed. A cleanable for a new resource opens the context again,
+     * while a cleanable that only removes the context from its handle does not.
+     */
+    void addCleanable(Cleanable cleanable, boolean reopen) {
 
         synchronized (cleanables) {
             cleanables.add(cleanable);
+            if (reopen) {
+                closed = false;
+            }
         }
 
         notifyCleanableAdded(cleanable);
@@ -639,6 +682,7 @@ public class StatementContext implements Closeable {
             List<Cleanable> cleanablesCopy;
 
             synchronized (cleanables) {
+                closed = true;
                 if (cleanables.isEmpty()) {
                     return; // only notify that the context was cleaned.
                 }
@@ -669,6 +713,12 @@ public class StatementContext implements Closeable {
     boolean isClean() {
         synchronized (cleanables) {
             return cleanables.isEmpty();
+        }
+    }
+
+    boolean isClosed() {
+        synchronized (cleanables) {
+            return closed;
         }
     }
 
