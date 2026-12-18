@@ -32,7 +32,7 @@ public interface ResultProducer<R> {
      * <p>
      * Implementors that call {@code statementSupplier.get()} must ensure that the statement context is closed before
      * returning, to ensure that database resources are freed.
-     * If the production of the result fails, they must call {@link StatementContext#recordFailure(Exception)} before the
+     * If the production of the result fails, they must call {@link StatementContext#recordFailure(Throwable)} before the
      * context closes, because the context cleanables, such as a trace span, read the failure when the context closes:
      *
      * <pre>

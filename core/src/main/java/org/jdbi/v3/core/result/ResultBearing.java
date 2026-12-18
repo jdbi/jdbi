@@ -60,7 +60,7 @@ public interface ResultBearing {
                 } catch (SQLException e) {
                     ctx.recordFailure(e);
                     throw new ResultSetException("Error reading result set", e, ctx);
-                } catch (Exception e) {
+                } catch (Exception | Error e) {
                     ctx.recordFailure(e);
                     throw e;
                 }
@@ -428,7 +428,7 @@ public interface ResultBearing {
             try (StatementContext ctx = context) {
                 try {
                     return scanner.scanResultSet(resultSetSupplier, ctx);
-                } catch (Exception e) {
+                } catch (Exception | Error e) {
                     ctx.recordFailure(e);
                     throw e;
                 }

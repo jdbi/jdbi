@@ -207,7 +207,7 @@ public class PreparedBatch extends SqlStatement<PreparedBatch> implements Result
         } catch (SQLException e) {
             cleanUpForException(e);
             throw new UnableToProduceResultException("Exception producing batch result", e, getContext());
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             getContext().recordFailure(e);
             throw e;
         }
@@ -278,6 +278,9 @@ public class PreparedBatch extends SqlStatement<PreparedBatch> implements Result
             } catch (Exception e1) {
                 e.addSuppressed(e1);
             }
+            throw e;
+        } catch (Error e) {
+            ctx.recordFailure(e);
             throw e;
         }
     }

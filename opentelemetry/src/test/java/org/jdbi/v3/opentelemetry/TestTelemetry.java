@@ -193,6 +193,11 @@ public class TestTelemetry {
     }
 
     @Test
+    void errorMappingFailure() throws ReflectiveOperationException {
+        assertThat(run("errorMappingFailure")).isNull();
+    }
+
+    @Test
     void failureBeforeIteration() throws ReflectiveOperationException {
         assertThat(run("failureBeforeIteration")).isNull();
     }
@@ -621,6 +626,21 @@ public class TestTelemetry {
             final var failed = traces.getExported().get(2);
             assertThat(failed.getStatus().getStatusCode()).isEqualTo(StatusCode.ERROR);
             assertThat(failed.getAttributes().get(ERROR_TYPE)).isEqualTo(ParseException.class.getName());
+        }
+
+        public void errorMappingFailure() {
+            final var error = new NoClassDefFoundError("boom");
+            try (var h = ext.openHandle()) {
+                h.execute(CREATE);
+                insertSomething(h, 1, "Zebra");
+                assertThatThrownBy(() -> h.createQuery(SELECT).map((rs, ctx) -> {
+                    throw error;
+                }).list()).isSameAs(error);
+            }
+
+            final var failed = traces.getExported().get(2);
+            assertThat(failed.getStatus().getStatusCode()).isEqualTo(StatusCode.ERROR);
+            assertThat(failed.getAttributes().get(ERROR_TYPE)).isEqualTo(NoClassDefFoundError.class.getName());
         }
 
         public void failureBeforeIteration() {

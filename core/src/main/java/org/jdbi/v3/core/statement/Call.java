@@ -308,7 +308,7 @@ public class Call extends SqlStatement<Call> {
             } catch (SQLException e) {
                 getContext().recordFailure(e);
                 throw new UnableToExecuteStatementException("Could not get OUT parameter from statement", e, getContext());
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 getContext().recordFailure(e);
                 throw e;
             }
@@ -320,7 +320,7 @@ public class Call extends SqlStatement<Call> {
             } catch (SQLException e) {
                 getContext().recordFailure(e);
                 throw new UnableToExecuteStatementException("Could not get OUT parameter from statement", e, getContext());
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 getContext().recordFailure(e);
                 throw e;
             }

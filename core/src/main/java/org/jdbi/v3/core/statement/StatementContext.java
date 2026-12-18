@@ -91,7 +91,7 @@ public class StatementContext implements Closeable {
     private Instant executionMoment;
     private Instant completionMoment;
     private Instant exceptionMoment;
-    private Exception failure;
+    private Throwable failure;
     private volatile long mappedRows;
     private String traceId;
 
@@ -578,15 +578,15 @@ public class StatementContext implements Closeable {
     }
 
     /**
-     * Returns the first exception that failed this statement: in its execution, or in the reading or mapping of its results.
+     * Returns the first exception or error that failed this statement: in its execution, or in the reading or mapping of its results.
      * When the database rejects the statement, this is the {@link java.sql.SQLException} from the driver,
      * even if a {@link SqlExceptionHandler} replaced it.
      *
-     * @return the first exception that failed the statement, or null
+     * @return the first exception or error that failed the statement, or null
      */
     @Alpha
     @Nullable
-    public Exception getFailure() {
+    public Throwable getFailure() {
         return failure;
     }
 
@@ -594,13 +594,13 @@ public class StatementContext implements Closeable {
      * Records an exception that failed this statement, if no exception was recorded before.
      * Only intended for Jdbi and for result producers to call, before they close this context.
      *
-     * @param e the exception that failed the statement
+     * @param failure the exception or error that failed the statement
      * @see #getFailure()
      */
     @Alpha
-    public void recordFailure(final Exception e) {
-        if (failure == null) {
-            failure = e;
+    public void recordFailure(final Throwable failure) {
+        if (this.failure == null) {
+            this.failure = failure;
         }
     }
 

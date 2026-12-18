@@ -68,6 +68,9 @@ class ResultSetResultIterator<T> implements ResultIterator<T> {
                 e.addSuppressed(closeFailure);
             }
             throw e;
+        } catch (Error e) {
+            context.recordFailure(e);
+            throw e;
         }
 
         if (resultSet == null) {
@@ -121,7 +124,7 @@ class ResultSetResultIterator<T> implements ResultIterator<T> {
         } catch (SQLException e) {
             context.recordFailure(e);
             throw new ResultSetException("Exception thrown mapping result set into return type", e, context);
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             context.recordFailure(e);
             throw e;
         } finally {

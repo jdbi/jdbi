@@ -1842,6 +1842,9 @@ public abstract class SqlStatement<This extends SqlStatement<This>> extends Base
                 e.addSuppressed(e1);
             }
             throw e;
+        } catch (Error e) {
+            ctx.recordFailure(e);
+            throw e;
         }
     }
 

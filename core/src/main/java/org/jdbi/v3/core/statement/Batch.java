@@ -88,7 +88,7 @@ public class Batch extends BaseStatement<Batch> {
                 } catch (SQLException e) {
                     throw stmtConfig.handleException(mungeBatchException(e), getContext());
                 }
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 getContext().recordFailure(e);
                 throw e;
             }

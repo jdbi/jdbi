@@ -38,7 +38,7 @@ public interface ResultSetScanner<T> {
      * Implementors that call {@code resultSetSupplier.get()} must ensure that the statement context is closed when the
      * {@link ResultSetScanner#scanResultSet(Supplier, StatementContext)} method exits. Otherwise, database resource may not be freed.
      * Closing the {@link ResultSet} alone does not close the statement context.
-     * If the scan fails, they must call {@link StatementContext#recordFailure(Exception)} before the context closes,
+     * If the scan fails, they must call {@link StatementContext#recordFailure(Throwable)} before the context closes,
      * because the context cleanables, such as a trace span, read the failure when the context closes.
      *
      * <pre>

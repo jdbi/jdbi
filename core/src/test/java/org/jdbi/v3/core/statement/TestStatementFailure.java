@@ -45,7 +45,7 @@ public class TestStatementFailure {
 
     private final IllegalStateException boom = new IllegalStateException("boom");
     private final ParseException checkedBoom = new ParseException("boom", 0);
-    private final List<Exception> failuresAtClose = new ArrayList<>();
+    private final List<Throwable> failuresAtClose = new ArrayList<>();
     private Handle handle;
 
     @BeforeEach
@@ -66,7 +66,7 @@ public class TestStatementFailure {
     public void success() {
         assertThat(handle.createQuery(SELECT).map((rs, ctx) -> rs.getString("name")).list()).containsExactly("Zebra", "Bananas");
 
-        assertThat(failuresAtClose).containsExactly((Exception) null);
+        assertThat(failuresAtClose).containsExactly((Throwable) null);
     }
 
     @Test
@@ -96,6 +96,31 @@ public class TestStatementFailure {
         }).list()).isSameAs(boom);
 
         assertThat(failuresAtClose).containsExactly(boom);
+    }
+
+    @Test
+    public void mapperThrowsError() {
+        final var error = new NoClassDefFoundError("boom");
+        assertThatThrownBy(() -> handle.createQuery(SELECT).map((rs, ctx) -> {
+            throw error;
+        }).list()).isSameAs(error);
+
+        assertThat(failuresAtClose).containsExactly(error);
+    }
+
+    @Test
+    public void templateThrowsError() {
+        final var error = new NoClassDefFoundError("boom");
+        // An error does not close the statement, so the test closes it.
+        try (Query query = handle.createQuery(SELECT)) {
+            query.setTemplateEngine((template, ctx) -> {
+                throw error;
+            });
+
+            assertThatThrownBy(() -> query.mapToMap().list()).isSameAs(error);
+        }
+
+        assertThat(failuresAtClose).containsExactly(error);
     }
 
     @Test

@@ -48,7 +48,7 @@ public final class MetaData extends BaseStatement<MetaData> implements ResultBea
         } catch (SQLException e) {
             getContext().recordFailure(e);
             throw new UnableToRetrieveMetaDataException(e, getContext());
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             getContext().recordFailure(e);
             throw e;
         }

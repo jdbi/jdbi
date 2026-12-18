@@ -291,7 +291,7 @@ public class JdbiOpenTelemetryPlugin extends JdbiPlugin.Singleton {
             }
         }
 
-        private void recordFailure(final Span span, final String system, final Exception failure) {
+        private void recordFailure(final Span span, final String system, final Throwable failure) {
             if (failure == null) {
                 return;
             }
