@@ -508,7 +508,7 @@ The declarative API uses the <<Core API concepts, fluent API>> "under the hood" 
 SQL Object methods can also load their SQL from `.sql` files instead of embedding it in Java annotations.
 Add `@UseClasspathSqlLocator` to the interface and leave the SQL text out of the method annotation, such as `@SqlQuery`.
 For example, `com.example.UserDao.findById()` loads the classpath resource `com/example/UserDao/findById.sql`.
-See <<sqllocator,SQL Object locators>> for a complete example and configuration options.
+See <<sqllocator,SQL Object locators>> for an example and configuration options.
 
 == Core API concepts
 
@@ -5430,7 +5430,7 @@ package com.foo;
 interface BarDao {
     // loads classpath resource com/foo/BarDao/query.sql
     @SqlQuery
-    void query();
+    List<String> query();
 }
 ----
 
@@ -5450,7 +5450,7 @@ package com.foo;
 interface BarDao {
     // loads classpath resource com/foo/BarDao/query.sql without stripping comment lines
     @SqlQuery
-    void query();
+    List<String> query();
 }
 ----
 
