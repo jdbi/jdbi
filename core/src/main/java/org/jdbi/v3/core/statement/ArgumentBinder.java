@@ -289,7 +289,7 @@ class ArgumentBinder {
          */
         private Function<Object, Argument> rowArgumentFactory(@Nullable Object bound, @Nullable Class<?> templateClass,
                 QualifiedType<?> templateType, Function<Object, Argument> templateFactory) {
-            if (bound == null || bound.getClass().equals(templateClass) && !(bound instanceof TypedValue)) {
+            if (bound == null || (bound.getClass().equals(templateClass) && !(bound instanceof TypedValue))) {
                 return templateFactory;
             }
             QualifiedType<?> rowType = factoryLocator.typeOf(bound);

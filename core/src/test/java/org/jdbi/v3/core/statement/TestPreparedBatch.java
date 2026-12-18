@@ -334,14 +334,14 @@ public class TestPreparedBatch {
     @Test
     public void testBindNullThenValue() {
         Handle handle = h2Extension.getSharedHandle();
-        handle.execute("CREATE TABLE record (b bool)");
-        assertThat(handle.prepareBatch("INSERT INTO record (b) VALUES (:bVal)")
-            .bindNull("bVal", Types.BOOLEAN).add()
-            .bind("bVal", false).add()
-            .bindByType("bVal", null, boolean.class).add()
+        handle.execute("CREATE TABLE record (id int, b bool)");
+        assertThat(handle.prepareBatch("INSERT INTO record (id, b) VALUES (:id, :bVal)")
+            .bind("id", 1).bindNull("bVal", Types.BOOLEAN).add()
+            .bind("id", 2).bind("bVal", false).add()
+            .bind("id", 3).bindByType("bVal", null, boolean.class).add()
             .execute()).containsExactly(1, 1, 1);
 
-        assertThat(handle.createQuery("SELECT b FROM record").mapTo(Boolean.class).list())
+        assertThat(handle.createQuery("SELECT b FROM record ORDER BY id").mapTo(Boolean.class).list())
             .containsExactly(null, false, null);
     }
 
