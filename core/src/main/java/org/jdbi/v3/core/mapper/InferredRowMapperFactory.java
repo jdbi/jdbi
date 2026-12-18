@@ -22,19 +22,18 @@ import static org.jdbi.v3.core.generic.GenericTypes.findGenericParameter;
 
 /**
  * A generic RowMapperFactory that reflectively inspects a
- * {@code RowMapper<T>} and maps only to columns of type
- * {@code T}.  The type parameter T must be accessible
+ * {@code RowMapper<T>} and maps to columns of type {@code T},
+ * as {@link RowMapperFactory#of} matches them.  The type parameter T must be accessible
  * via reflection or an {@link UnsupportedOperationException}
  * will be thrown.
  */
 class InferredRowMapperFactory implements RowMapperFactory {
-    private final Type maps;
-    private final RowMapper<?> mapper;
+    private final RowMapperFactory delegate;
 
     InferredRowMapperFactory(RowMapper<?> mapper) {
-        this.maps = detectType(mapper)
+        Type maps = detectType(mapper)
             .orElseThrow(() -> new UnsupportedOperationException("Must use a concretely typed RowMapper here"));
-        this.mapper = mapper;
+        this.delegate = RowMapperFactory.of(maps, mapper);
     }
 
     static Optional<Type> detectType(RowMapper<?> mapper) {
@@ -45,8 +44,6 @@ class InferredRowMapperFactory implements RowMapperFactory {
 
     @Override
     public Optional<RowMapper<?>> build(Type type, ConfigRegistry config) {
-        return maps.equals(type)
-                ? Optional.of(mapper)
-                : Optional.empty();
+        return delegate.build(type, config);
     }
 }

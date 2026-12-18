@@ -87,6 +87,12 @@
   Every such bind failed with "No argument factory found for `@EncodedJson String` or 'String'" (#3058)
 - Find SQL files for a type in a named module when the module opens the package of the files to `org.jdbi.v3.core`.
   When it does not, the error names the package to open (#2882, thanks @arimu1 !)
+- A registered column or row mapper now matches types that differ only by a wildcard whose bound has no
+  subtypes, e.g. `List<? extends String>` and `List<String>`. Kotlin `GenericType` registrations for such an element
+  type, e.g. a data class or `String`, no longer need `@JvmSuppressWildcards`. Behavior change: both spellings now
+  share one registration, and the last one registered wins. A Kotlin registration that matched no lookup before now
+  applies, in place of a built-in mapper such as the SQL array mapper. See "Registering mappers for generic types"
+  for other element types (#2751)
 
 # 3.55.0
 
