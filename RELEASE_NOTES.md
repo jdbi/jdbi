@@ -1,5 +1,7 @@
 # Unreleased
 
+# 3.56.0
+
 - **Breaking change**: JFR events and OpenTelemetry spans no longer record bound values by default, because they often
   contain personal data or secrets. To restore them, call `SqlStatements.setIncludeBindingsInTelemetry(true)` (#3059)
 - **Breaking change**: `JdbiOpenTelemetryPlugin` spans now follow the OpenTelemetry database client span semantic
