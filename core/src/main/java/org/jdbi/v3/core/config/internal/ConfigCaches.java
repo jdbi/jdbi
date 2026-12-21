@@ -65,10 +65,16 @@ public final class ConfigCaches implements JdbiConfig<ConfigCaches> {
             @SuppressWarnings({"unchecked", "PMD.PreserveStackTrace"})
             @Override
             public V get(K key, ConfigRegistry config) {
-                // The per-cache map allocation below runs a trivial, non-reentrant mapping function, so
-                // holding the bin monitor for it is harmless.
-                final Map<Object, Object> cache = config.get(ConfigCaches.class).caches
-                    .computeIfAbsent(this, x -> new ConcurrentHashMap<>());
+                // Hits use a plain get, which never takes a bin monitor. computeIfAbsent and putIfAbsent take
+                // the bin monitor whenever the key is not the first node in its bin, even when the key is
+                // present, so concurrent lookups through that bin wait on each other.
+                final Map<ConfigCache<?, ?>, Map<Object, Object>> caches = config.get(ConfigCaches.class).caches;
+                Map<Object, Object> cache = caches.get(this);
+                if (cache == null) {
+                    // The per-cache map allocation below runs a trivial, non-reentrant mapping function, so
+                    // holding the bin monitor for it is harmless.
+                    cache = caches.computeIfAbsent(this, x -> new ConcurrentHashMap<>());
+                }
 
                 final Object normalizedKey = keyNormalizer.apply(key);
 
@@ -78,11 +84,15 @@ public final class ConfigCaches implements JdbiConfig<ConfigCaches> {
                 // Two threads warming such mappers concurrently can take bin monitors in opposite order and
                 // deadlock (ABBA). See https://github.com/jdbi/jdbi/issues/2980.
                 //
-                // Instead we install an incomplete entry under the key with an atomic putIfAbsent (whose
-                // bin monitor is never held across user code), then run the computer with no lock held. The
-                // thread that wins the race computes exactly once; everyone else joins its result.
-                final CacheEntry entry = new CacheEntry();
-                final CacheEntry existing = (CacheEntry) cache.putIfAbsent(normalizedKey, entry);
+                // Instead, on a miss we install an incomplete entry under the key with an atomic putIfAbsent
+                // (whose bin monitor is never held across user code), then run the computer with no lock held.
+                // The thread that wins the race computes exactly once; everyone else joins its result.
+                CacheEntry entry = null;
+                CacheEntry existing = (CacheEntry) cache.get(normalizedKey);
+                if (existing == null) {
+                    entry = new CacheEntry();
+                    existing = (CacheEntry) cache.putIfAbsent(normalizedKey, entry);
+                }
                 if (existing != null) {
                     if (Thread.currentThread().equals(existing.owner) && !existing.value.isDone()) {
                         // A computer on this thread re-entered the same cache for the same key it is still
