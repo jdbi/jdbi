@@ -84,9 +84,9 @@ public final class ConfigCaches implements JdbiConfig<ConfigCaches> {
                 // Two threads warming such mappers concurrently can take bin monitors in opposite order and
                 // deadlock (ABBA). See https://github.com/jdbi/jdbi/issues/2980.
                 //
-                // Instead, on a miss we install an incomplete entry under the key with an atomic putIfAbsent
-                // (whose bin monitor is never held across user code), then run the computer with no lock held.
-                // The thread that wins the race computes exactly once; everyone else joins its result.
+                // Instead, on a miss we install an incomplete entry under the key with an atomic putIfAbsent,
+                // then run the computer with no lock held. The thread that wins the race computes exactly once;
+                // everyone else joins its result.
                 CacheEntry entry = null;
                 CacheEntry existing = (CacheEntry) cache.get(normalizedKey);
                 if (existing == null) {

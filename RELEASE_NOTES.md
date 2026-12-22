@@ -1,6 +1,6 @@
 # Unreleased
 
-- Reduce lock contention on configuration cache hits during concurrent binding and mapping
+- Reduce lock contention on configuration cache hits during concurrent binding and mapping (#3089, thanks @dain !)
 
 # 3.56.0
 

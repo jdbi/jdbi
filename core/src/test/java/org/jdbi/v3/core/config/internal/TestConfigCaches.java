@@ -186,7 +186,7 @@ class TestConfigCaches {
     @Test
     void hitDoesNotWaitForAnotherLookupInTheSameBin() {
         // Equal hash codes put both keys in one bin, "second" behind "first". A hit on "second" must not wait
-        // for another lookup stalled in that bin, as it did when hits behind the first key took the bin monitor.
+        // for another lookup stalled in that bin.
         assertTimeoutPreemptively(TIMEOUT, () -> {
             final ConfigCache<CollidingKey, String> cache = ConfigCaches.declare(key -> key.name);
             final ConfigRegistry config = new ConfigRegistry();
