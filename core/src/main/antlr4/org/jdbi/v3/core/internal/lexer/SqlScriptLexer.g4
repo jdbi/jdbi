@@ -108,9 +108,11 @@ fragment WHITESPACE
     : (' ' | '\t' | NEWLINE)
     ;
 
+// A backslash escapes the next character, as in a double-quoted MySQL string. As a result,
+// a double-quoted identifier that ends in a backslash does not end at its closing quote.
 QUOTED_TEXT
     :   ('\'' (ESCAPE_SEQUENCE | ~'\'')* '\'')
-    |   '"' ('""' | ~'"')* '"'
+    |   '"' ('\\' . | '""' | ~('"' | '\\'))* '"'
     |   '`' ('``' | ~'`')* '`'
     ;
 

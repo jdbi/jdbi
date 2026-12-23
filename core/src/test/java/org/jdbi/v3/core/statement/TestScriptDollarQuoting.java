@@ -303,6 +303,14 @@ public class TestScriptDollarQuoting {
     }
 
     @Test
+    public void testBackslashEscapesInDoubleQuotedStrings() {
+        assertStatements("INSERT INTO t VALUES (\"a\\\"b\"); INSERT INTO t VALUES (\"c\"); SELECT 3;",
+            "INSERT INTO t VALUES (\"a\\\"b\")", "INSERT INTO t VALUES (\"c\")", "SELECT 3");
+        assertStatements("SELECT \"a\\\\\"; SELECT \"b\";",
+            "SELECT \"a\\\\\"", "SELECT \"b\"");
+    }
+
+    @Test
     public void testBacktickIdentifiers() {
         assertStatements("SELECT 1 AS `$q$`; SELECT 2 AS `$q$`;",
             "SELECT 1 AS `$q$`", "SELECT 2 AS `$q$`");
