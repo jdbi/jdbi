@@ -23,6 +23,7 @@
   scopes of two `Jdbi` instances are nested. Its statements then ran on a new handle outside its transaction. Each
   call to `inCoroutineContext(handle)` now also returns a new context element, so a later call does not change the
   handle of an earlier element (#3063, thanks @2748109647 !)
+- add OSGi bundle manifests to all published modules (#2247)
 - Close the statement context in `Script#execute()`, `Script#executeAsSeparateStatements()`,
   `Call#invoke(Consumer)` and `Call#invoke(Function)`, in `@SqlScript` methods, in `@SqlCall` methods that
   return `void` or take a `Consumer` or `Function` argument, and in `@SqlBatch` methods called with no elements.
