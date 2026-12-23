@@ -184,6 +184,40 @@ class TestConfigCaches {
     }
 
     @Test
+    void hitDoesNotWaitForAnotherLookupInTheSameBin() {
+        // Equal hash codes put both keys in one bin, "second" behind "first". A hit on "second" must not wait
+        // for another lookup stalled in that bin.
+        assertTimeoutPreemptively(TIMEOUT, () -> {
+            final ConfigCache<CollidingKey, String> cache = ConfigCaches.declare(key -> key.name);
+            final ConfigRegistry config = new ConfigRegistry();
+            cache.get(new CollidingKey("first"), config);
+            cache.get(new CollidingKey("second"), config);
+
+            final CountDownLatch comparing = new CountDownLatch(1);
+            final CountDownLatch release = new CountDownLatch(1);
+            // Stalls inside the map's key comparison once it matches the stored "second" key.
+            final CollidingKey stallingKey = new CollidingKey("second", () -> {
+                comparing.countDown();
+                await(release);
+            });
+
+            final ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                final Future<String> stalled = pool.submit(() -> cache.get(stallingKey, config));
+                await(comparing);
+
+                assertThat(pool.submit(() -> cache.get(new CollidingKey("second"), config)).get()).isEqualTo("second");
+
+                release.countDown();
+                assertThat(stalled.get()).isEqualTo("second");
+            } finally {
+                release.countDown();
+                pool.shutdownNow();
+            }
+        });
+    }
+
+    @Test
     void concurrentLoserSeesOriginalException() {
         // A thread that lost the race and joined the in-flight entry must see the computer's original
         // exception type, not a CompletionException wrapping it. (E.g. EnumMapper's computer throws
@@ -257,6 +291,34 @@ class TestConfigCaches {
 
         CustomException(String message) {
             super(message);
+        }
+    }
+
+    private static final class CollidingKey {
+        private final String name;
+        private final Runnable onMatch;
+
+        CollidingKey(String name) {
+            this(name, () -> {});
+        }
+
+        CollidingKey(String name, Runnable onMatch) {
+            this.name = name;
+            this.onMatch = onMatch;
+        }
+
+        @Override
+        public int hashCode() {
+            return 0;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (other instanceof CollidingKey key && name.equals(key.name)) {
+                onMatch.run();
+                return true;
+            }
+            return false;
         }
     }
 
