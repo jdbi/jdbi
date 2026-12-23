@@ -1,5 +1,7 @@
 # Unreleased
 
+- Reduce lock contention on configuration cache hits during concurrent binding and mapping (#3089, thanks @dain !)
+
 # 3.56.0
 
 - **Breaking change**: JFR events and OpenTelemetry spans no longer record bound values by default, because they often
