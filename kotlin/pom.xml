@@ -141,23 +141,4 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
-
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>com.github.siom79.japicmp</groupId>
-                <artifactId>japicmp-maven-plugin</artifactId>
-                <configuration>
-                    <parameter>
-                        <excludes combine.children="append">
-                            <!-- The japicmp baseline (the closest release tag) still has these names, which moved to
-                                 org.jdbi.v3.core.kotlin.internal (#3063). Remove them after the next release. -->
-                            <exclude>org.jdbi.v3.core.kotlin.CoroutineHandleScope</exclude>
-                            <exclude>org.jdbi.v3.core.kotlin.CoroutineHandleScope$Key</exclude>
-                        </excludes>
-                    </parameter>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
 </project>
