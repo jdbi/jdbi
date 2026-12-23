@@ -34,15 +34,16 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testReportedPostgresFunction() {
-        // script from the issue report (indentation normalized to satisfy checkstyle)
-        String sql = "CREATE OR REPLACE FUNCTION trigger_set_timestamp()\n"
-            + "RETURNS TRIGGER AS\n"
-            + "$$\n"
-            + "BEGIN\n"
-            + "NEW.updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC';\n"
-            + "RETURN NEW;\n"
-            + "END;\n"
-            + "$$ LANGUAGE plpgsql;\n";
+        String sql = """
+            CREATE OR REPLACE FUNCTION trigger_set_timestamp()
+                RETURNS TRIGGER AS
+            $$
+            BEGIN
+                NEW.updated_at = CURRENT_TIMESTAMP AT TIME ZONE 'UTC';
+                RETURN NEW;
+            END;
+            $$ LANGUAGE plpgsql;
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -58,14 +59,16 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testMultipleStatementsWithEmbeddedSemicolonsAndQuotedStrings() {
-        String sql = "CREATE FUNCTION a() RETURNS int AS $$\n"
-            + "BEGIN\n"
-            + "PERFORM 'x;y';\n"
-            + "RETURN 1;\n"
-            + "END;\n"
-            + "$$ LANGUAGE plpgsql;\n"
-            + "SELECT 1;\n"
-            + "SELECT 'a;b';\n";
+        String sql = """
+            CREATE FUNCTION a() RETURNS int AS $$
+            BEGIN
+            PERFORM 'x;y';
+            RETURN 1;
+            END;
+            $$ LANGUAGE plpgsql;
+            SELECT 1;
+            SELECT 'a;b';
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -80,11 +83,13 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testTaggedDollarQuote() {
-        String sql = "CREATE FUNCTION b() RETURNS int AS $func$\n"
-            + "BEGIN\n"
-            + "RETURN 2;\n"
-            + "END;\n"
-            + "$func$ LANGUAGE plpgsql;\n";
+        String sql = """
+            CREATE FUNCTION b() RETURNS int AS $func$
+            BEGIN
+            RETURN 2;
+            END;
+            $func$ LANGUAGE plpgsql;
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -97,15 +102,17 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testCommentsAroundAndInsideDollarQuotedBody() {
-        String sql = "-- leading comment\n"
-            + "CREATE FUNCTION c() RETURNS int AS $$\n"
-            + "BEGIN\n"
-            + "-- comment inside the function body\n"
-            + "RETURN 3;\n"
-            + "END;\n"
-            + "$$ LANGUAGE plpgsql; -- trailing comment\n"
-            + "/* multi\n"
-            + "line */ SELECT 4;\n";
+        String sql = """
+            -- leading comment
+            CREATE FUNCTION c() RETURNS int AS $$
+            BEGIN
+            -- comment inside the function body
+            RETURN 3;
+            END;
+            $$ LANGUAGE plpgsql; -- trailing comment
+            /* multi
+            line */ SELECT 4;
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -122,12 +129,14 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testUntaggedBodyContainingTagSequence() {
-        String sql = "CREATE FUNCTION d() RETURNS int AS $$\n"
-            + "BEGIN\n"
-            + "PERFORM '$mid$';\n"
-            + "RETURN 4;\n"
-            + "END;\n"
-            + "$$ LANGUAGE plpgsql;\n";
+        String sql = """
+            CREATE FUNCTION d() RETURNS int AS $$
+            BEGIN
+            PERFORM '$mid$';
+            RETURN 4;
+            END;
+            $$ LANGUAGE plpgsql;
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -143,12 +152,14 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testTaggedBodyContainingDifferentNestedTags() {
-        String sql = "CREATE FUNCTION e() RETURNS int AS $outer$\n"
-            + "BEGIN\n"
-            + "PERFORM $inner$x;y$inner$;\n"
-            + "RETURN 5;\n"
-            + "END;\n"
-            + "$outer$ LANGUAGE plpgsql;\n";
+        String sql = """
+            CREATE FUNCTION e() RETURNS int AS $outer$
+            BEGIN
+            PERFORM $inner$x;y$inner$;
+            RETURN 5;
+            END;
+            $outer$ LANGUAGE plpgsql;
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -166,11 +177,13 @@ public class TestScriptDollarQuoting {
     public void testCaseSensitiveDelimiterMatching() {
         Handle h = h2Extension.getSharedHandle();
 
-        String exactCase = "CREATE FUNCTION f() RETURNS int AS $Func$\n"
-            + "BEGIN\n"
-            + "RETURN 6;\n"
-            + "END;\n"
-            + "$Func$ LANGUAGE plpgsql;\n";
+        String exactCase = """
+            CREATE FUNCTION f() RETURNS int AS $Func$
+            BEGIN
+            RETURN 6;
+            END;
+            $Func$ LANGUAGE plpgsql;
+            """;
         try (Script script = new Script(h, exactCase)) {
             List<String> statements = script.getStatements();
 
@@ -178,11 +191,13 @@ public class TestScriptDollarQuoting {
             assertThat(statements.get(0)).contains("RETURN 6;").contains("$Func$ LANGUAGE plpgsql");
         }
 
-        String mismatchedCase = "CREATE FUNCTION f() RETURNS int AS $Func$\n"
-            + "BEGIN\n"
-            + "RETURN 6;\n"
-            + "END;\n"
-            + "$func$ LANGUAGE plpgsql;\n";
+        String mismatchedCase = """
+            CREATE FUNCTION f() RETURNS int AS $Func$
+            BEGIN
+            RETURN 6;
+            END;
+            $func$ LANGUAGE plpgsql;
+            """;
         try (Script script = new Script(h, mismatchedCase)) {
             List<String> statements = script.getStatements();
 
@@ -192,9 +207,11 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testStatementsFollowingDollarQuotedBody() {
-        String sql = "CREATE FUNCTION g() RETURNS int AS $$ BEGIN RETURN 7; END; $$ LANGUAGE plpgsql;\n"
-            + "SELECT 1;\n"
-            + "SELECT 2;\n";
+        String sql = """
+            CREATE FUNCTION g() RETURNS int AS $$ BEGIN RETURN 7; END; $$ LANGUAGE plpgsql;
+            SELECT 1;
+            SELECT 2;
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -209,8 +226,10 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testUnterminatedDollarQuoteDoesNotMatch() {
-        String sql = "SELECT $$unterminated;\n"
-            + "SELECT 1;\n";
+        String sql = """
+            SELECT $$unterminated;
+            SELECT 1;
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -248,11 +267,13 @@ public class TestScriptDollarQuoting {
 
     @Test
     public void testUnicodeTag() {
-        String sql = "CREATE FUNCTION h() RETURNS int AS $t\u00e4g$\n"
-            + "BEGIN\n"
-            + "RETURN 8;\n"
-            + "END;\n"
-            + "$t\u00e4g$ LANGUAGE plpgsql;\n";
+        String sql = """
+            CREATE FUNCTION h() RETURNS int AS $t\u00e4g$
+            BEGIN
+            RETURN 8;
+            END;
+            $t\u00e4g$ LANGUAGE plpgsql;
+            """;
 
         Handle h = h2Extension.getSharedHandle();
         try (Script script = new Script(h, sql)) {
@@ -268,26 +289,23 @@ public class TestScriptDollarQuoting {
         // Deseret capital / small letter (U+10400 / U+10428), a supplementary code point
         String upper = new String(Character.toChars(0x10400));
         String lower = new String(Character.toChars(0x10428));
+        String function = """
+            CREATE FUNCTION i() RETURNS int AS $%s$
+            BEGIN
+            RETURN 9;
+            END;
+            $%s$ LANGUAGE plpgsql;
+            """;
         Handle h = h2Extension.getSharedHandle();
 
-        String sql = "CREATE FUNCTION i() RETURNS int AS $" + upper + "$\n"
-            + "BEGIN\n"
-            + "RETURN 9;\n"
-            + "END;\n"
-            + "$" + upper + "$ LANGUAGE plpgsql;\n";
-        try (Script script = new Script(h, sql)) {
+        try (Script script = new Script(h, function.formatted(upper, upper))) {
             List<String> statements = script.getStatements();
 
             assertThat(statements).hasSize(1);
             assertThat(statements.get(0)).contains("RETURN 9;");
         }
 
-        String mismatchedCase = "CREATE FUNCTION i() RETURNS int AS $" + upper + "$\n"
-            + "BEGIN\n"
-            + "RETURN 9;\n"
-            + "END;\n"
-            + "$" + lower + "$ LANGUAGE plpgsql;\n";
-        try (Script script = new Script(h, mismatchedCase)) {
+        try (Script script = new Script(h, function.formatted(upper, lower))) {
             List<String> statements = script.getStatements();
 
             assertThat(statements).hasSizeGreaterThan(1);

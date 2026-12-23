@@ -105,6 +105,22 @@ public class TestScript {
     }
 
     @Test
+    public void testPostgresDollarQuotedScript() {
+        Handle h = pgExtension.getSharedHandle();
+        String sql = getClasspathSqlLocator().getResource("script/postgres-dollar-quoted.sql");
+
+        assertThat(sql)
+            .contains("-- kept: this comment is inside the function body")
+            .doesNotContain("-- stripped");
+
+        try (Script script = h.createScript(sql)) {
+            script.execute();
+        }
+
+        assertThat(h.select("select count(*) from stamped where updated_at is not null").mapTo(int.class).one()).isOne();
+    }
+
+    @Test
     public void testOracleScript() {
         Handle h = h2Extension.getSharedHandle();
         String sql = getClasspathSqlLocator().getResource("script/oracle-issue-2021.sql");

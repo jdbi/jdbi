@@ -1,5 +1,9 @@
 # Unreleased
 
+- Fix `Script` splitting a PostgreSQL dollar-quoted string, such as a function body, at the semicolons inside it.
+  `Script` and `ClasspathSqlLocator.removingComments()` now also keep double-quoted and backtick-quoted text whole,
+  with the semicolons and comment markers inside it (#1644, thanks @DarkCreative1 !)
+
 # 3.56.0
 
 - **Breaking change**: JFR events and OpenTelemetry spans no longer record bound values by default, because they often
