@@ -15,6 +15,8 @@ package org.jdbi.v3.core.statement;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -146,6 +148,35 @@ public class TestColonPrefixSqlParser {
         final String doubleColon = "select 1::int";
         assertThat(parser.parse(doubleColon, ctx))
             .isEqualTo(ParsedSql.builder().append(doubleColon).build());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "select matches[1:5] from something",
+        "select matches[1:upper_bound] from something",
+        "select matches [1:array_position(matches, id) - 1] from something",
+        "select matches[1:2][3:4] from something",
+        "select matches[1:] from something",
+        "select matches[: 5] from something"
+    })
+    public void testArraySlice(String sql) {
+        assertThat(parser.parse(sql, ctx))
+            .isEqualTo(ParsedSql.builder().append(sql).build());
+    }
+
+    @Test
+    public void testArraySliceWithParameters() {
+        assertThat(parser.parse("select matches[:first\\::last], other[1\\::last1] from something limit:max", ctx))
+            .isEqualTo(ParsedSql.builder()
+                .append("select matches[")
+                .appendNamedParameter("first")
+                .append(":")
+                .appendNamedParameter("last")
+                .append("], other[1:")
+                .appendNamedParameter("last1")
+                .append("] from something limit")
+                .appendNamedParameter("max")
+                .build());
     }
 
     @Test

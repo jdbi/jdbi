@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fix a colon that directly follows a digit, as in the Postgres array slice `matches[1:5]`, being parsed as the start of
+  a named parameter (#1681)
 - Reduce lock contention on configuration cache hits during concurrent binding and mapping (#3089, thanks @dain !)
 
 # 3.56.0

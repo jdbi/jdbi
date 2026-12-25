@@ -8505,6 +8505,8 @@ See the link:{jdbidocs}/postgres/package-summary.html[javadoc^] for an exhaustiv
 
 TIP: Some Postgres operators, for example the `?` query operator, collide with Jdbi or JDBC specific special characters.
 In such cases, you may need to escape operators to e.g. `??` or `\:`.
+An array slice with a number as its lower bound, e.g. `matches[1:5]`, works as is.
+In other slices, put a space after the colon, e.g. `matches[: 5]` or `matches[n : 5]`, because `:5` is a valid named parameter.
 
 [#postgres-hstore]
 ==== hstore

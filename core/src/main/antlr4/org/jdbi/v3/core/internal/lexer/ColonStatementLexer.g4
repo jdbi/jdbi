@@ -32,7 +32,8 @@ QUOTED_TEXT: QUOTE (ESCAPE_QUOTE | ~'\'')* QUOTE;
 DOUBLE_QUOTED_TEXT: DOUBLE_QUOTE (~'"')+ DOUBLE_QUOTE;
 ESCAPED_TEXT : ESCAPE . ;
 
-NAMED_PARAM: COLON (NAME)+;
+/* A parameter can not directly follow a digit, so the colon in an array slice such as [1:5] is not the start of one. */
+NAMED_PARAM: {_input.LA(-1) < '0' || _input.LA(-1) > '9'}? COLON (NAME)+;
 POSITIONAL_PARAM: QUESTION;
 
 LITERAL: DOUBLE_COLON | DOUBLE_QUESTION | .;
