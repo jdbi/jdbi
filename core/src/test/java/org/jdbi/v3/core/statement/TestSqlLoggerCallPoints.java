@@ -144,6 +144,30 @@ public class TestSqlLoggerCallPoints {
         assertThat(logger.getExceptions()).isEmpty();
     }
 
+    @Test
+    public void testBindingFailure() {
+        h.execute(CREATE);
+
+        assertThatThrownBy(() -> h.createUpdate("insert into foo(bar) values(:bar)").execute())
+            .isInstanceOf(UnableToCreateStatementException.class);
+
+        assertThat(logger.getRawSql()).containsExactly(CREATE, CREATE);
+        assertThat(logger.getExceptions()).isEmpty();
+    }
+
+    @Test
+    public void testMappingFailure() {
+        String query = "select bar from foo";
+        h.execute(CREATE);
+        h.execute(INSERT);
+
+        assertThatThrownBy(() -> h.createQuery(query).map((rs, ctx) -> rs.getInt("nope")).list())
+            .hasCauseInstanceOf(SQLException.class);
+
+        assertThat(logger.getRawSql()).containsExactly(CREATE, CREATE, INSERT, INSERT, query, query);
+        assertThat(logger.getExceptions()).isEmpty();
+    }
+
     private static class TalkativeSqlLogger implements SqlLogger {
         private final List<String> rawSql = new ArrayList<>();
         private final List<Long> timings = new ArrayList<>();

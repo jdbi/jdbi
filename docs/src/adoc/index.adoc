@@ -10474,6 +10474,13 @@ mainly the query in various compilation stages, attributes and bindings, and imp
 There's a simple link:{jdbidocs}/core/statement/Slf4JSqlLogger.html[Slf4JSqlLogger^]
 implementation that logs all executed statements for debugging.
 
+[NOTE]
+A `SqlLogger` only covers the execution of the JDBC statement.
+It is not called if Jdbi fails before that, e.g. because an argument is missing, and it does not see an exception that occurs while the results are read or mapped.
+Some JDBC drivers, e.g. H2, already reject invalid SQL when the statement is created, so it is not logged.
+With others, e.g. Postgres, the execution fails and `logException` is called.
+To find out about every problem, handle the exception that Jdbi throws.
+
 === ResultProducer
 
 A *ResultProducer* takes a lazily supplied link:{jdkdocs}/java.sql/java/sql/PreparedStatement.html[PreparedStatement^] and produces a result.
