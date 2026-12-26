@@ -8132,6 +8132,25 @@ qryAll.mapTo<Thing>.useSequence {
 }
 ----
 
+==== Mapping pairs
+
+With the default `KotlinPlugin`, use `mapTo<Pair<A, B>>()` to keep both element types available to Jdbi.
+If both types have column mappers, Jdbi maps the first column to `first` and the second to `second`, regardless of the column names.
+
+[source,kotlin]
+----
+val names = handle.createQuery("select name, id from something order by id")
+    .mapTo<Pair<String, Int>>()
+    .list()
+----
+
+Otherwise, both types need row mappers.
+Each mapper reads the same row, so a query can return a pair of data classes.
+SQL Object methods can also return a typed `Pair`.
+
+Recompile existing calls to the inline `mapTo` extension to use pair mapping.
+An explicit mapper registered for `Pair::class.java` still takes precedence in this extension.
+
 ==== Registering mappers for generic types
 
 A mapper that is registered for a generic type matches only the type that Jdbi looks up for a constructor parameter, property, or method.

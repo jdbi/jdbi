@@ -21,8 +21,10 @@ import org.jdbi.v3.core.config.Configurable
 import org.jdbi.v3.core.config.JdbiConfig
 import org.jdbi.v3.core.extension.ExtensionCallback
 import org.jdbi.v3.core.extension.ExtensionConsumer
+import org.jdbi.v3.core.generic.GenericType
 import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
 import org.jdbi.v3.core.kotlin.internal.KotlinPropertyArguments
+import org.jdbi.v3.core.mapper.NoSuchMapperException
 import org.jdbi.v3.core.qualifier.Qualifier
 import org.jdbi.v3.core.result.ResultBearing
 import org.jdbi.v3.core.result.ResultIterable
@@ -59,7 +61,18 @@ fun <T : JdbiConfig<T>> StatementContext.getConfig(kClass: KClass<T>): T = this.
  *
  * @param T The type to use for mapping.
  */
-inline fun <reified T : Any> ResultBearing.mapTo(): ResultIterable<T> = this.mapTo(T::class)
+inline fun <reified T : Any> ResultBearing.mapTo(): ResultIterable<T> {
+    if (T::class != Pair::class) return this.mapTo(T::class)
+
+    val type = object : GenericType<T>() {}
+    return scanResultSet { results, ctx ->
+        // Preserve explicit registrations for Pair::class.java before looking up the element types.
+        val mapper = ctx.findMapperFor(T::class.java)
+            .or { ctx.findMapperFor(type) }
+            .orElseThrow { NoSuchMapperException("No mapper registered for type ${type.type}") }
+        ResultIterable.of(results, mapper, ctx)
+    }
+}
 
 /**
  * Map to a Kotlin class.
