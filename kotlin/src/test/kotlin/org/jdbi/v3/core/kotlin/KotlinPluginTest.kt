@@ -13,8 +13,11 @@
  */
 package org.jdbi.v3.core.kotlin
 
+import org.assertj.core.api.Assertions.assertThat
+import org.jdbi.v3.core.Jdbi
 import org.jdbi.v3.core.extension.ExtensionCallback
 import org.jdbi.v3.core.extension.ExtensionConsumer
+import org.jdbi.v3.core.generic.GenericType
 import org.jdbi.v3.sqlobject.SqlObjectPlugin
 import org.jdbi.v3.sqlobject.customizer.Bind
 import org.jdbi.v3.sqlobject.statement.SqlQuery
@@ -23,6 +26,10 @@ import org.jdbi.v3.testing.junit5.internal.JdbiExtensionInitializers
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import java.math.BigDecimal
+import java.util.Optional
 import kotlin.test.assertEquals
 
 class KotlinPluginTest {
@@ -39,9 +46,17 @@ class KotlinPluginTest {
         val defaulted: String = "default value"
     )
 
+    data class Name(val name: String)
+
+    @JvmInline
+    value class Label(val value: String)
+
     interface ThingDao {
         @SqlQuery("select id, name from something where id = :id")
         fun getById(@Bind("id") id: Int): Thing
+
+        @SqlQuery("select id, name from something where id = :id")
+        fun getPair(@Bind("id") id: Int): Pair<Int, String>
     }
 
     val brian = Thing(1, "Brian", null)
@@ -54,6 +69,73 @@ class KotlinPluginTest {
             upd.bindBean(it).add()
         }
         upd.execute()
+    }
+
+    @Test
+    fun mapsPairByColumnPosition() {
+        val pairs = h2Extension.sharedHandle.createQuery("select name, id from something order by id")
+            .mapTo<Pair<String, Int>>()
+            .list()
+
+        assertThat(pairs).containsExactly("Brian" to 1, "Keith" to 2)
+    }
+
+    @Test
+    fun mapsPairWithTwoRowMappers() {
+        val pair = h2Extension.sharedHandle.createQuery("select id, name from something where id = 1")
+            .mapTo(object : GenericType<Pair<Thing, Name>>() {})
+            .one()
+
+        assertThat(pair).isEqualTo(brian to Name(brian.name))
+    }
+
+    @Test
+    fun mapsPairWithOptionalRow() {
+        val pair = h2Extension.sharedHandle.createQuery("select id, name from something where id = 1")
+            .mapTo<Pair<Optional<Thing>, Name>>()
+            .one()
+
+        assertThat(pair).isEqualTo(Optional.of(brian) to Name(brian.name))
+    }
+
+    @Test
+    fun mapsPairFromSqlObject() {
+        val dao = h2Extension.sharedHandle.attach(ThingDao::class.java)
+
+        assertThat(dao.getPair(keith.id)).isEqualTo(keith.id to keith.name)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun usesRegisteredPairMapper(installMapperFactory: Boolean) {
+        val jdbi = Jdbi.create(h2Extension.url).installPlugin(KotlinPlugin(installKotlinMapperFactory = installMapperFactory))
+        jdbi.open().use { handle ->
+            val pair = handle.createQuery("select id, name from something where id = 1")
+                .registerRowMapper(Pair::class.java) { rs, _ -> rs.getString("name") to rs.getInt("id") }
+                .mapTo<Pair<String, Int>>()
+                .one()
+
+            assertThat(pair).isEqualTo("Brian" to 1)
+        }
+    }
+
+    @Test
+    fun mapsPairWithValueClass() {
+        val pair = h2Extension.sharedHandle.createQuery("select name, id from something where id = 1")
+            .mapTo(object : GenericType<Pair<Label, Int>>() {})
+            .one()
+
+        assertThat(pair).isEqualTo(Label("Brian") to 1)
+    }
+
+    @Test
+    fun mapsPairUsingCustomColumnMapper() {
+        val pair = h2Extension.sharedHandle.createQuery("select id, id from something where id = 1")
+            .registerColumnMapper(BigDecimal::class.java) { rs, column, _ -> rs.getBigDecimal(column) + BigDecimal(100) }
+            .mapTo<Pair<BigDecimal, Int>>()
+            .one()
+
+        assertThat(pair).isEqualTo(BigDecimal(101) to 1)
     }
 
     @Test
