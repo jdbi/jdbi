@@ -3992,10 +3992,13 @@ Jdbi provides link:{jdbidocs}/core/statement/Slf4JSqlLogger.html[Slf4JSqlLogger^
 Custom implementations must implement link:{jdbidocs}/core/statement/TemplateEngine.html[TemplateEngine^].
 
 
-| unusedBindingsAllowed
+| unusedBindingAllowed
 ^| boolean ^| `false`
-<| All bindings to a SQL operation must be used or an exception is thrown. If this setting is `true`, then unused bindings in a SQL operation are
-ignored.
+<| By default, Jdbi rejects bindings for statements with no parameters.
+For statements with positional parameters (`?`), Jdbi also rejects extra positional arguments.
+Set this option to `true` to allow both.
+For named parameters, Jdbi looks up only the names in the SQL statement.
+For example, `select :id` accepts a binding for `id` and an extra binding for `name` even with the default setting.
 
 .2+| link:{jdbidocs}/core/statement/StatementExceptions.html[StatementExceptions^] | lengthLimit
     | int | `1024`
@@ -9361,7 +9364,7 @@ handle.createQuery("SELECT name FROM things WHERE name like '%:search%'")
 This query would try to select `where name like '%:search%'` _literally_, without binding any arguments.
 This is because JDBC drivers will not bind arguments _inside string literals_.
 
-It never gets that far, though -- this query will throw an exception, because we don't allow unused argument bindings by default.
+By default, Jdbi throws an exception here because the query has a binding for `search` but no parameters.
 
 The solution is to use SQL string concatenation:
 
