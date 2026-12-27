@@ -8252,11 +8252,14 @@ Then install the plugin into the link:{jdbidocs}/core/Jdbi.html[Jdbi^] instance:
 jdbi.installPlugin(KotlinSqlObjectPlugin());
 ----
 
-Parameter binding supports individual primitive types as well as Kotlin or JavaBean style objects as a parameter (referenced in binding as
-`:paramName.propertyName`).
-No annotations are needed.
+The plugin binds primitive values and properties of Kotlin or JavaBean objects by parameter name.
+For example, an `@SqlBatch` method with a `tablets: Collection<Tablet>` parameter can bind
+`:tablets.retailer.name` and `:tablets.retailer.address.street` for each tablet without binding annotations.
 
-You can install this plugin via: `Jdbi.installPlugin(KotlinSqlObjectPlugin())`.
+When reading rows, use link:{jdbidocs}/core/mapper/Nested.html[@Nested^] on each nested constructor parameter.
+For example, `@param:Nested("retailer") val retailer: Retailer` maps the column `retailer_name` to `retailer.name`.
+If `Retailer` declares `@param:Nested("address") val address: Address`, the prefixes combine to map
+`retailer_address_street` to `retailer.address.street`.
 
 An example from the test class:
 
