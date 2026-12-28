@@ -3,7 +3,8 @@
 - Reduce lock contention on configuration cache hits during concurrent binding and mapping (#3089, thanks @dain !)
 - Fix `Script` splitting a PostgreSQL dollar-quoted string, such as a function body, at the semicolons inside it.
   `Script` and `ClasspathSqlLocator.removingComments()` now also keep double-quoted and backtick-quoted text whole,
-  with the semicolons and comment markers inside it (#1644, thanks @DarkCreative1 !)
+  with the semicolons and comment markers inside it. A double-quoted identifier that ends in a backslash, or a
+  bracketed name that contains `"` or `$tag$`, can join two statements (#1644, thanks @DarkCreative !)
 
 # 3.56.0
 
