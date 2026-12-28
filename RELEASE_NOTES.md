@@ -5,6 +5,12 @@
   `Script` and `ClasspathSqlLocator.removingComments()` now also keep double-quoted and backtick-quoted text whole,
   with the semicolons and comment markers inside it. A double-quoted identifier that ends in a backslash, or a
   bracketed name that contains `"` or `$tag$`, can join two statements (#1644, thanks @DarkCreative !)
+- Fix the Kotlin extension `mapTo<T>()` to look up the full generic type, as `mapTo(GenericType)` does. It dropped the
+  type arguments, so `mapTo<List<String>>()` found no mapper and a mapper registered for `Id<User>` was ignored.
+  Behavior change: a mapper registered for the raw class, e.g. `Id::class.java`, no longer applies to
+  `mapTo<Id<User>>()`. With `KotlinPlugin`, Jdbi can use its default Kotlin mapper instead, without an error. Register
+  the mapper for the full type, or register a `RowMapperFactory` that compares the erased type. The extension is
+  inline, so a caller gets the change when you recompile it
 
 # 3.56.0
 

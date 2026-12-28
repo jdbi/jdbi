@@ -21,6 +21,7 @@ import org.jdbi.v3.core.config.Configurable
 import org.jdbi.v3.core.config.JdbiConfig
 import org.jdbi.v3.core.extension.ExtensionCallback
 import org.jdbi.v3.core.extension.ExtensionConsumer
+import org.jdbi.v3.core.generic.GenericType
 import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
 import org.jdbi.v3.core.kotlin.internal.KotlinPropertyArguments
 import org.jdbi.v3.core.qualifier.Qualifier
@@ -57,9 +58,10 @@ fun <T : JdbiConfig<T>> StatementContext.getConfig(kClass: KClass<T>): T = this.
 /**
  * Use a reified parameter to map the result.
  *
- * @param T The type to use for mapping.
+ * @param T The type to use for mapping, including its type arguments. To look up a generic class without type arguments,
+ * use [mapTo] with a [KClass].
  */
-inline fun <reified T : Any> ResultBearing.mapTo(): ResultIterable<T> = this.mapTo(T::class)
+inline fun <reified T : Any> ResultBearing.mapTo(): ResultIterable<T> = this.mapTo(object : GenericType<T>() {})
 
 /**
  * Map to a Kotlin class.
