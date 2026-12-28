@@ -14,10 +14,12 @@
 package org.jdbi.v3.core.kotlin
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.jdbi.v3.core.Jdbi
 import org.jdbi.v3.core.extension.ExtensionCallback
 import org.jdbi.v3.core.extension.ExtensionConsumer
 import org.jdbi.v3.core.generic.GenericType
+import org.jdbi.v3.core.mapper.NoSuchMapperException
 import org.jdbi.v3.sqlobject.SqlObjectPlugin
 import org.jdbi.v3.sqlobject.customizer.Bind
 import org.jdbi.v3.sqlobject.statement.SqlQuery
@@ -111,7 +113,7 @@ class KotlinPluginTest {
         val jdbi = Jdbi.create(h2Extension.url).installPlugin(KotlinPlugin(installKotlinMapperFactory = installMapperFactory))
         jdbi.open().use { handle ->
             val pair = handle.createQuery("select id, name from something where id = 1")
-                .registerRowMapper(Pair::class.java) { rs, _ -> rs.getString("name") to rs.getInt("id") }
+                .registerRowMapper(object : GenericType<Pair<String, Int>>() {}) { rs, _ -> rs.getString("name") to rs.getInt("id") }
                 .mapTo<Pair<String, Int>>()
                 .one()
 
@@ -136,6 +138,51 @@ class KotlinPluginTest {
             .one()
 
         assertThat(pair).isEqualTo(BigDecimal(101) to 1)
+    }
+
+    @Test
+    fun mapsPairOfValueClassAndDataClass() {
+        val pair = h2Extension.sharedHandle.createQuery("select 'label', id, name from something where id = 1")
+            .mapTo<Pair<Label, Thing>>()
+            .one()
+
+        assertThat(pair).isEqualTo(Label("label") to brian)
+    }
+
+    @Test
+    fun rejectsColumnAfterDataClass() {
+        val query = h2Extension.sharedHandle.createQuery("select id, name, 'label' from something where id = 1")
+
+        assertThatThrownBy { query.mapTo<Pair<Thing, String>>().one() }
+            .isInstanceOf(NoSuchMapperException::class.java)
+            .hasMessageContaining("Cannot map element 2 of")
+    }
+
+    @Test
+    fun rejectsNestedPairAfterColumn() {
+        val query = h2Extension.sharedHandle.createQuery("select 1, 2, 3")
+
+        assertThatThrownBy { query.mapTo<Pair<Int, Pair<Int, Int>>>().one() }
+            .isInstanceOf(NoSuchMapperException::class.java)
+            .hasMessageContaining("maps by position from the first column")
+    }
+
+    @Test
+    fun mapsTriple() {
+        val triple = h2Extension.sharedHandle.createQuery("select 'label', 5, id, name from something where id = 1")
+            .mapTo<Triple<String, Int, Thing>>()
+            .one()
+
+        assertThat(triple).isEqualTo(Triple("label", 5, brian))
+    }
+
+    @Test
+    fun mapsPairWithNull() {
+        val pair = h2Extension.sharedHandle.createQuery("select name, cast(null as int) from something where id = 1")
+            .mapTo<Pair<String, Int?>>()
+            .one()
+
+        assertThat(pair).isEqualTo("Brian" to null)
     }
 
     @Test

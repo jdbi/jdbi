@@ -18,6 +18,9 @@
   both read the first column
 - Map the key and value of a Kotlin `Map.Entry<K, V>` with the mappers registered for `K` and `V` when these types are
   open. Kotlin passes `? extends K`, which did not match a mapper registered for `K`
+- Map rows to Kotlin `Pair` and `Triple` with `KotlinPlugin`, e.g. `mapTo<Pair<String, Int>>()` or as the return type of
+  a SQL Object method. Column-mapped elements map by position and come before row-mapped elements (#1126, thanks
+  @PHJ2000 !)
 
 # 3.56.0
 

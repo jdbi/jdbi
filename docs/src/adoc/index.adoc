@@ -8145,10 +8145,10 @@ handle.registerRowMapper(
 )
 ----
 
-==== Mapping pairs
+==== Mapping pairs and triples
 
-With the default `KotlinPlugin`, use `mapTo<Pair<A, B>>()` to keep both element types available to Jdbi.
-If both types have column mappers, Jdbi maps the first column to `first` and the second to `second`, regardless of the column names.
+With the default `KotlinPlugin`, a query can return a `Pair` or a `Triple`.
+Use one for a small query whose result stays close to the call. In other cases, a data class with named properties is easier to read.
 
 [source,kotlin]
 ----
@@ -8157,12 +8157,28 @@ val names = handle.createQuery("select name, id from something order by id")
     .list()
 ----
 
-Otherwise, both types need row mappers.
-Each mapper reads the same row, so a query can return a pair of data classes.
-SQL Object methods can also return a typed `Pair`.
+Jdbi maps the elements in order:
 
-Recompile existing calls to the inline `mapTo` extension to use pair mapping.
-An explicit mapper registered for `Pair::class.java` still takes precedence in this extension.
+* An element whose type has a column mapper uses the column at its position, regardless of the column name.
+* From the first element without a column mapper, such as a data class, this element and all later ones need row mappers. A row mapper reads from the whole row.
+
+Put the single-column elements first, because Jdbi does not know how many columns a row mapper reads:
+
+[source,kotlin]
+----
+val thingsWithCount = handle.createQuery("select count(*) over (), id, name from something")
+    .mapTo<Pair<Int, Thing>>()
+    .list()
+----
+
+With strict matching (`ReflectionMappers.setStrictMatching(true)`), a data class rejects the columns of the other elements, so this query fails.
+
+A nested `Pair` or `Triple` that maps by position starts at the first column, so it cannot follow a single-column element.
+
+Jdbi does not check the nullability of an element type.
+If a column can be `null`, declare a nullable type, such as `Pair<String, Int?>`.
+
+SQL Object methods can also return a `Pair` or a `Triple`.
 
 ==== Registering mappers for generic types
 
