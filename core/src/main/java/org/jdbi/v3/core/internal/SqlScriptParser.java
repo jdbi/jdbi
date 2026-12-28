@@ -24,6 +24,7 @@ import org.jdbi.v3.core.statement.internal.ErrorListener;
 import static org.jdbi.v3.core.internal.lexer.SqlScriptLexer.BLOCK_BEGIN;
 import static org.jdbi.v3.core.internal.lexer.SqlScriptLexer.BLOCK_END;
 import static org.jdbi.v3.core.internal.lexer.SqlScriptLexer.COMMENT;
+import static org.jdbi.v3.core.internal.lexer.SqlScriptLexer.DOLLAR_QUOTED_TEXT;
 import static org.jdbi.v3.core.internal.lexer.SqlScriptLexer.LITERAL;
 import static org.jdbi.v3.core.internal.lexer.SqlScriptLexer.MULTI_LINE_COMMENT;
 import static org.jdbi.v3.core.internal.lexer.SqlScriptLexer.NEWLINES;
@@ -72,6 +73,7 @@ public class SqlScriptParser {
                 case BLOCK_BEGIN:
                 case BLOCK_END:
                 case QUOTED_TEXT:
+                case DOLLAR_QUOTED_TEXT:
                 case LITERAL:
                 case OTHER:
                     tokenHandler.handle(t, sb);

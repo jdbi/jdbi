@@ -13,7 +13,6 @@
  */
 package org.jdbi.v3.vavr;
 
-import java.lang.reflect.Type;
 import java.sql.SQLException;
 import java.util.Optional;
 
@@ -27,10 +26,9 @@ import io.vavr.Tuple5;
 import io.vavr.Tuple6;
 import io.vavr.Tuple7;
 import io.vavr.Tuple8;
-import io.vavr.collection.Array;
-import io.vavr.control.Option;
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.generic.GenericType;
+import org.jdbi.v3.core.mapper.ColumnMappers;
 import org.jdbi.v3.core.mapper.RowMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,37 +37,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 public class TestVavrTupleRowMapperFactory {
 
-    private VavrTupleRowMapperFactory unit;
+    private final VavrTupleRowMapperFactory unit = new VavrTupleRowMapperFactory();
+    private ConfigRegistry config;
 
     @BeforeEach
     public void setUp() {
-        unit = new VavrTupleRowMapperFactory() {
-            // mock the resolution of column mappers in jdbi
-            @Override
-            Optional<RowMapper<?>> getColumnMapper(Type type, int tupleIndex, ConfigRegistry config) {
-                return Optional.of((rs, ctx) -> tupleIndex);
-            }
-
-            @Override
-            Option<String> getConfiguredColumnName(int tupleIndex, ConfigRegistry config) {
-                return Option.none();
-            }
-
-            @Override
-            Array<Tuple3<Type, Integer, Option<String>>> resolveKeyValueColumns(ConfigRegistry config, Array<Tuple2<Type, Integer>> tupleTypes) {
-                return tupleTypes.map(t -> Tuple.of(t._1, t._2, Option.<String>none()));
-            }
-        };
+        config = new ConfigRegistry();
+        config.get(ColumnMappers.class).register(Integer.class, (rs, columnNumber, ctx) -> columnNumber);
+        config.get(ColumnMappers.class).register(Object.class, (rs, columnNumber, ctx) -> columnNumber);
     }
 
     @Test
     public void testBuildRowMapperForUntypedTupleShouldFail() {
-        assertThat(unit.build(Tuple.class, null)).isEmpty();
+        assertThat(unit.build(Tuple.class, config)).isEmpty();
     }
 
     @Test
     public void testBuildRowMapperForTuple0ShouldFail() {
-        assertThat(unit.build(Tuple0.class, null)).isEmpty();
+        assertThat(unit.build(Tuple0.class, config)).isEmpty();
     }
 
     @Test
@@ -120,7 +105,7 @@ public class TestVavrTupleRowMapperFactory {
     }
 
     private void testProjectionMapper(GenericType<? extends Tuple> projection, Tuple expected) throws SQLException {
-        Optional<RowMapper<?>> mapper = unit.build(projection.getType(), null);
+        Optional<RowMapper<?>> mapper = unit.build(projection.getType(), config);
         assertMapper(mapper, expected);
     }
 
