@@ -17,6 +17,6 @@
  * <p>{@link org.jdbi.v3.mysql.MysqlPlugin} binds {@link java.time.OffsetDateTime}
  * and {@link java.time.ZonedDateTime} as JDBC {@code TIMESTAMP} values. It binds
  * {@link java.time.OffsetTime} as a JDBC {@code TIME} value after dropping the
- * offset.</p>
+ * offset. MySQL does not store the zone or offset of any of these types.</p>
  */
 package org.jdbi.v3.mysql;
