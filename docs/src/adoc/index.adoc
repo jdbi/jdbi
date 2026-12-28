@@ -9306,8 +9306,9 @@ Tuple2<City, Address> tupleProjection = handle
     .one();
 ----
 
-If you want to mix complex types and simple ones we also got you covered.
-Using the `TupleMappers` class you can configure your projections.(In fact, you have to - read below!)
+A tuple can also mix simple and complex types.
+Without configuration, put the simple types first: Jdbi maps each one from the column at its position, up to the first type that needs a row mapper.
+For any other order, set the column of each simple type with the `TupleMappers` class:
 
 [source,java,indent=0]
 ----
@@ -9323,9 +9324,9 @@ Tuple3<City, String, Integer> result = handle
 Bear in mind:
 
 * The configuration of the columns is 1-based, since they reflect the tuples' values (which you would query by e.g. `._1`).
-* Tuples are always mapped fully column-wise or fully via row mappers.
-If you want to mix row-mapped types and single-column mappings the
-`TupleMappers` must be configured properly i.e. all non row-mapped tuple indices must be provided with a column configuration!
+* If you configure a column for any element, configure one for each element that has no row mapper.
+* A type that has both a column mapper and a row mapper uses its column mapper, unless it follows an element that uses a row mapper.
+* A nested tuple maps by position from the first column, so it cannot follow an element that maps by position.
 
 == Cookbook
 
