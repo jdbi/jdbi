@@ -4,9 +4,10 @@ Kotlin support for Jdbi SqlObject
 This plugin adds both automatic parameter binding by name for Kotlin methods and
 support for Kotlin default methods in SqlObjects.
 
-The plugin binds primitive values and properties of Kotlin or JavaBean objects by parameter name.
+The plugin binds primitive values and properties of Kotlin objects by parameter name.
 For example, an `@SqlBatch` method with a `tablets: Collection<Tablet>` parameter can bind
 `:tablets.retailer.name` and `:tablets.retailer.address.street` for each tablet without binding annotations.
+Use `@BindBean` or `@BindPojo` for Java objects.
 
 When reading rows, use `@Nested` on each nested constructor parameter.
 For example, `@param:Nested("retailer") val retailer: Retailer` maps the column `retailer_name` to `retailer.name`.
