@@ -4537,8 +4537,7 @@ Because the preflight runs on the same connection as the main statement, scoped 
 The preflight runs during the main statement's setup, so it always executes inside the method's transaction when the method is annotated with link:{jdbidocs}/sqlobject/transaction/Transaction.html[@Transaction^], regardless of the order in which the two annotations are declared.
 When connection pooling is in use, prefer transaction-scoped settings (for example `SET LOCAL` in Postgres) together with `@Transaction`, so the setting does not leak to later users of the connection.
 
-NOTE: Jdbi normally rejects a statement when every one of its declared parameters goes unused.
-A preflight argument that the *main* statement does not also use is fine as long as the main statement declares at least one parameter of its own.
+NOTE: A preflight argument that the *main* statement does not also use is fine as long as the main statement declares at least one named parameter of its own.
 However, if the main statement declares no parameters at all but the method takes an argument used only by the preflight, annotate the method with link:{jdbidocs}/sqlobject/customizer/AllowUnusedBindings.html[@AllowUnusedBindings^] so the main statement does not fail on that preflight-only argument.
 
 === Using SQL Objects
