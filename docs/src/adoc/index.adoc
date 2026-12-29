@@ -927,7 +927,6 @@ link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Cal
 ===== Mapping an output parameter
 
 A `Call` reads output parameters through JDBC's `CallableStatement`.
-Registering a column mapper for a `ResultSet` does not affect these parameters.
 To convert an output value, pass a link:{jdbidocs}/core/statement/CallableStatementMapper.html[CallableStatementMapper^] to `registerOutParameter`.
 
 For example, suppose the PostgreSQL function `account_info(active boolean, OUT profile jsonb)` returns a JSON object or SQL `NULL`.
@@ -940,8 +939,8 @@ include::{exampledir}/CallTest.java[tags=jsonbOutParameter]
 
 The PostgreSQL driver expects `getObject` for the `jsonb` output registered as `Types.OTHER`.
 Check for SQL `NULL` before passing the JSON text to the mapper.
-The JSON mapper uses the full generic type.
-`OutParameters.getObject` can only check the raw `Map` class, so the example returns `Map<?, ?>`.
+
+If you only need the JSON text, register the parameter without a mapper and call link:{jdbidocs}/core/statement/OutParameters.html#getString(java.lang.String)[OutParameters#getString()^], which returns `null` for SQL `NULL`.
 
 ===== Using a ResultSet for procedure output values
 
