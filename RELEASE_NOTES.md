@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fix SQL text corruption when several threads parse statements on a CPU with a weak memory model, such as AWS Graviton.
+  Jdbi now works around the ANTLR defect antlr/antlr4#4901 (#2898, thanks @wendigo and @lukasz-stec !)
 - Reduce lock contention on configuration cache hits during concurrent binding and mapping (#3089, thanks @dain !)
 - Fix `Script` splitting a PostgreSQL dollar-quoted string, such as a function body, at the semicolons inside it.
   `Script` and `ClasspathSqlLocator.removingComments()` now also keep double-quoted and backtick-quoted text whole,
