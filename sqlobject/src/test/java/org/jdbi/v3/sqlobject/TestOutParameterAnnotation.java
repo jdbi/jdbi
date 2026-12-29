@@ -13,7 +13,10 @@
  */
 package org.jdbi.v3.sqlobject;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
 import java.sql.Types;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -21,6 +24,8 @@ import de.softwareforge.testing.postgres.junit5.EmbeddedPgExtension;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.junit5.SharedEmbeddedPgExtension;
+import org.jdbi.v3.core.qualifier.QualifiedType;
+import org.jdbi.v3.core.qualifier.Qualifier;
 import org.jdbi.v3.core.statement.OutParameters;
 import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.jdbi.v3.sqlobject.customizer.OutParameter;
@@ -176,7 +181,61 @@ public class TestOutParameterAnnotation {
         });
     }
 
+    @Test
+    void testReturnValue() {
+        MyDao onDemand = db.onDemand(MyDao.class);
+        assertThat(onDemand.returnValue()).isEqualTo(100);
+        assertThat(onDemand.returnOptional()).contains(100);
+
+        MyDao attached = handle.attach(MyDao.class);
+        assertThat(attached.returnValue()).isEqualTo(100);
+    }
+
+    @Test
+    void testReturnQualifiedValue() {
+        db.registerColumnMapper(QualifiedType.of(Integer.class).with(Negated.class), (r, i, ctx) -> -r.getInt(i));
+
+        assertThat(db.onDemand(MyDao.class).returnNegated()).isEqualTo(-100);
+    }
+
+    @Test
+    void testReturnValueNeedsOneOutParameter() {
+        assertThatThrownBy(() -> handle.attach(TwoOutParametersDao.class).swap(1, 9))
+            .hasStackTraceContaining("exactly one @OutParameter");
+        assertThatThrownBy(() -> handle.attach(NoOutParameterDao.class).set100())
+            .hasStackTraceContaining("exactly one @OutParameter");
+    }
+
+    @Qualifier
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface Negated {}
+
+    public interface TwoOutParametersDao {
+        @SqlCall("{call swap(:a, :b, :c, :d)}")
+        @OutParameter(name = "c", sqlType = Types.INTEGER)
+        @OutParameter(name = "d", sqlType = Types.INTEGER)
+        int swap(int a, int b);
+    }
+
+    public interface NoOutParameterDao {
+        @SqlCall("{call set100(:outparam)}")
+        int set100();
+    }
+
     public interface MyDao {
+        @SqlCall("{call set100(:outparam)}")
+        @OutParameter(name = "outparam", sqlType = Types.INTEGER)
+        int returnValue();
+
+        @SqlCall("{call set100(:outparam)}")
+        @OutParameter(name = "outparam", sqlType = Types.INTEGER)
+        Optional<Integer> returnOptional();
+
+        @SqlCall("{call set100(:outparam)}")
+        @OutParameter(name = "outparam", sqlType = Types.INTEGER)
+        @Negated
+        Integer returnNegated();
+
         @SqlCall("{call set100(:outparam)}")
         @OutParameter(name = "outparam", sqlType = Types.INTEGER)
         OutParameters callStoredProc();

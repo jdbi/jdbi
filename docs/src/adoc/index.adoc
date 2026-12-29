@@ -4447,6 +4447,21 @@ link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] methods can return `
 link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] if the stored procedure has any output parameters.
 Each output parameter must be registered with the link:{jdbidocs}/sqlobject/customizer/OutParameter.html[@OutParameter^] annotation.
 
+A method with exactly one `@OutParameter` can also return the value of that parameter.
+Jdbi maps the value to the return type and the qualifiers of the method, as `@SqlQuery` maps a column:
+
+[source,java,indent=0]
+----
+public interface AccountDao {
+    @SqlCall("{:profile = call account_info(:active)}")
+    @OutParameter(name = "profile", sqlType = java.sql.Types.OTHER)
+    @Json
+    Map<String, Object> accountInfo(boolean active);
+}
+----
+
+This works with any extension method, including on-demand objects.
+
 Returning an link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object from an extension method is *incompatible* with <<on-demand-extension, on-demand objects>>.
 Any <<using-jdbi-extensions, other extension method>> can be used to create extension objects that can provide output parameters.
 Alternatively, it is possible to use <<sql-call-consumer-arguments, consumer or function arguments>> with on-demand extensions.
@@ -4490,9 +4505,9 @@ db.useExtension(OrderDao.class, orderDao -> {
 
 link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] supports <<sql-call-consumer-arguments, special arguments>> for link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] processing.
 
-A method that returns `void` or takes a consumer or function argument closes the statement when it returns.
 A method that returns link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] leaves the statement open until you close the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^].
 Close them with try-with-resources, as in the example above.
+Every other method closes the statement when it returns.
 
 ==== @SqlScript
 

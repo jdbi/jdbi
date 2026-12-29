@@ -18,8 +18,6 @@ import java.sql.ResultSetMetaData;
 class EmptyResultSetMetaData implements ResultSetMetaData {
     static final EmptyResultSetMetaData INSTANCE = new EmptyResultSetMetaData();
 
-    private EmptyResultSetMetaData() {}
-
     @Override
     public int getColumnCount() {
         return 0;

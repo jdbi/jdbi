@@ -115,6 +115,8 @@
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestOnDemandSqlObject$Spiffy"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestOptional$DAO"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestOutParameterAnnotation$MyDao"]}},
+    {"type":{"proxy":["org.jdbi.v3.sqlobject.TestOutParameterAnnotation$NoOutParameterDao"]}},
+    {"type":{"proxy":["org.jdbi.v3.sqlobject.TestOutParameterAnnotation$TwoOutParametersDao"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestPaging$Sql"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestPolymorphicReturn$SheepDao"]}},
     {"type":{"proxy":["org.jdbi.v3.sqlobject.TestPositionalBinder$SomethingDao"]}},

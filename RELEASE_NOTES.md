@@ -7,6 +7,11 @@
   `Script` and `ClasspathSqlLocator.removingComments()` now also keep double-quoted and backtick-quoted text whole,
   with the semicolons and comment markers inside it. A double-quoted identifier that ends in a backslash, or a
   bracketed name that contains `"` or `$tag$`, can join two statements (#1644, thanks @DarkCreative !)
+- Add `OutParameters.getParameter`, which maps an output parameter of a `Call` with the registered column mappers,
+  including generic and qualified types such as `@Json`. An `@SqlCall` method with one `@OutParameter` can return the
+  mapped value. The JDBC driver must support the conversion for output parameters (#2680)
+- `PostgresPlugin` registers a column mapper for `@EncodedJson String`, so that `@Json` types can read a `json` or
+  `jsonb` output parameter. Register your own mapper for `@EncodedJson String` after the plugin (#2680)
 
 # 3.56.0
 

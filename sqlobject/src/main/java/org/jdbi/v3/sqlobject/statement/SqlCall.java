@@ -23,7 +23,14 @@ import org.jdbi.v3.sqlobject.SqlObjectFactory;
 import org.jdbi.v3.sqlobject.statement.internal.SqlCallHandler;
 
 /**
- * Support for stored proc invocation. Return value must be either null or OutParameters at present.
+ * Calls a stored procedure. The method returns one of these:
+ * <ul>
+ *     <li>{@code void}</li>
+ *     <li>{@link org.jdbi.v3.core.statement.OutParameters}</li>
+ *     <li>the value of its only {@link org.jdbi.v3.sqlobject.customizer.OutParameter}, mapped to the return type and the
+ *     qualifiers of the method</li>
+ *     <li>the result of a {@code Function<OutParameters, T>} argument</li>
+ * </ul>
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.METHOD})

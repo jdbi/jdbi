@@ -28,6 +28,8 @@ import java.util.function.Supplier;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.argument.Argument;
 import org.jdbi.v3.core.internal.exceptions.Sneaky;
+import org.jdbi.v3.core.mapper.ColumnMapper;
+import org.jdbi.v3.core.result.internal.CallableStatementResultSet;
 import org.jdbi.v3.core.statement.ArgumentBinder.ArgumentFactoryLocator;
 
 /**
@@ -137,9 +139,9 @@ public class Call extends SqlStatement<Call> {
         OutParameters out = new OutParameters(resultSetSupplier, getContext());
 
         outParamArguments.forEach(outparamArgument -> {
-            Supplier<Object> supplier = outparamArgument.supplier((CallableStatement) stmt);
+            OutParameters.Value value = outparamArgument.value((CallableStatement) stmt);
             // index is 0 based, position is 1 based.
-            out.putValueSupplier(outparamArgument.position - 1, outparamArgument.name, supplier);
+            out.putValue(outparamArgument.position - 1, outparamArgument.name, value);
         });
 
         return out;
@@ -263,60 +265,70 @@ public class Call extends SqlStatement<Call> {
             argument.apply(outPosition, statement, ctx);
         }
 
-        public Supplier<Object> supplier(CallableStatement stmt) {
-            return () -> {
-                Object value = map(stmt);
-                return isNull(stmt) ? null : value;
+        OutParameters.Value value(CallableStatement stmt) {
+            return new OutParameters.Value() {
+                @Override
+                public Object get() {
+                    return read(() -> {
+                        Object value = getValue(stmt);
+                        return stmt.wasNull() ? null : value;
+                    });
+                }
+
+                @Override
+                public <T> T map(ColumnMapper<T> columnMapper) {
+                    if (mapper != null) {
+                        throw new IllegalStateException(describe() + " is registered with a CallableStatementMapper. "
+                            + "Read it with getObject, or register it without a mapper.");
+                    }
+                    return read(() -> columnMapper.map(new CallableStatementResultSet(stmt, describe()), position, getContext()));
+                }
             };
         }
 
-        private Object map(CallableStatement stmt) {
-            try {
-                if (mapper != null) {
-                    return mapper.map(position, stmt);
-                }
-                switch (sqlType) {
-                    case Types.CLOB:
-                    case Types.VARCHAR:
-                    case Types.LONGNVARCHAR:
-                    case Types.LONGVARCHAR:
-                    case Types.NCLOB:
-                    case Types.NVARCHAR:
-                        return stmt.getString(position);
-                    case Types.BLOB:
-                    case Types.VARBINARY:
-                        return stmt.getBytes(position);
-                    case Types.SMALLINT:
-                        return stmt.getShort(position);
-                    case Types.INTEGER:
-                        return stmt.getInt(position);
-                    case Types.BIGINT:
-                        return stmt.getLong(position);
-                    case Types.TIMESTAMP:
-                    case Types.TIME:
-                        return stmt.getTimestamp(position);
-                    case Types.DATE:
-                        return stmt.getDate(position);
-                    case Types.FLOAT:
-                        return stmt.getFloat(position);
-                    case Types.DECIMAL:
-                    case Types.DOUBLE:
-                        return stmt.getDouble(position);
-                    default:
-                        return stmt.getObject(position);
-                }
-            } catch (SQLException e) {
-                getContext().recordFailure(e);
-                throw new UnableToExecuteStatementException("Could not get OUT parameter from statement", e, getContext());
-            } catch (Exception | Error e) {
-                getContext().recordFailure(e);
-                throw e;
+        private String describe() {
+            return name == null ? "Parameter #" + (position - 1) : "Parameter '" + name + "'";
+        }
+
+        private Object getValue(CallableStatement stmt) throws SQLException {
+            if (mapper != null) {
+                return mapper.map(position, stmt);
+            }
+            switch (sqlType) {
+                case Types.CLOB:
+                case Types.VARCHAR:
+                case Types.LONGNVARCHAR:
+                case Types.LONGVARCHAR:
+                case Types.NCLOB:
+                case Types.NVARCHAR:
+                    return stmt.getString(position);
+                case Types.BLOB:
+                case Types.VARBINARY:
+                    return stmt.getBytes(position);
+                case Types.SMALLINT:
+                    return stmt.getShort(position);
+                case Types.INTEGER:
+                    return stmt.getInt(position);
+                case Types.BIGINT:
+                    return stmt.getLong(position);
+                case Types.TIMESTAMP:
+                case Types.TIME:
+                    return stmt.getTimestamp(position);
+                case Types.DATE:
+                    return stmt.getDate(position);
+                case Types.FLOAT:
+                    return stmt.getFloat(position);
+                case Types.DECIMAL:
+                case Types.DOUBLE:
+                    return stmt.getDouble(position);
+                default:
+                    return stmt.getObject(position);
             }
         }
 
-        private boolean isNull(CallableStatement stmt) {
+        private <T> T read(OutParameterReader<T> reader) {
             try {
-                return stmt.wasNull();
+                return reader.read();
             } catch (SQLException e) {
                 getContext().recordFailure(e);
                 throw new UnableToExecuteStatementException("Could not get OUT parameter from statement", e, getContext());
@@ -325,5 +337,10 @@ public class Call extends SqlStatement<Call> {
                 throw e;
             }
         }
+    }
+
+    @FunctionalInterface
+    private interface OutParameterReader<T> {
+        T read() throws SQLException;
     }
 }

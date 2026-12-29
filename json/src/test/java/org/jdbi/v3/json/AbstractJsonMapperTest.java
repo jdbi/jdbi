@@ -15,7 +15,9 @@ package org.jdbi.v3.json;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.sql.Types;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -23,6 +25,9 @@ import org.assertj.core.groups.Tuple;
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.qualifier.QualifiedType;
 import org.jdbi.v3.core.qualifier.Qualifier;
+import org.jdbi.v3.sqlobject.customizer.Bind;
+import org.jdbi.v3.sqlobject.customizer.OutParameter;
+import org.jdbi.v3.sqlobject.statement.SqlCall;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
 import org.jdbi.v3.sqlobject.statement.SqlUpdate;
 import org.junit.jupiter.api.Test;
@@ -172,6 +177,41 @@ public abstract class AbstractJsonMapperTest {
         public int hashCode() {
             return Objects.hash(food, bitcoins);
         }
+    }
+
+    @Test
+    public void testOutParameter() {
+        jdbi.useHandle(h -> {
+            for (String type : List.of("json", "jsonb")) {
+                h.execute("create or replace function " + type + "_bean(present boolean, out bean " + type + ") as $$ "
+                    + "select case when present then '{\"food\": \"yams\", \"bitcoins\": 42}'::" + type + " end $$ language sql");
+            }
+            JsonCallDao dao = h.attach(JsonCallDao.class);
+
+            assertThat(dao.json(true)).isEqualTo(new JsonBean("yams", 42));
+            assertThat(dao.json(false)).isNull();
+            assertThat(dao.jsonb(true)).isEqualTo(new JsonBean("yams", 42));
+            assertThat(dao.jsonb(false)).isNull();
+            assertThat(dao.map(true)).containsEntry("food", "yams").containsOnlyKeys("food", "bitcoins");
+            assertThat(dao.map(false)).isNull();
+        });
+    }
+
+    public interface JsonCallDao {
+        @SqlCall("{:bean = call json_bean(:present)}")
+        @OutParameter(name = "bean", sqlType = Types.OTHER)
+        @Json
+        JsonBean json(@Bind("present") boolean present);
+
+        @SqlCall("{:bean = call jsonb_bean(:present)}")
+        @OutParameter(name = "bean", sqlType = Types.OTHER)
+        @Json
+        JsonBean jsonb(@Bind("present") boolean present);
+
+        @SqlCall("{:bean = call jsonb_bean(:present)}")
+        @OutParameter(name = "bean", sqlType = Types.OTHER)
+        @Json
+        Map<String, Object> map(@Bind("present") boolean present);
     }
 
     public interface JsonDao {
