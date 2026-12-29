@@ -14,13 +14,21 @@
 package jdbi.doc;
 
 import java.sql.Types;
+import java.util.Map;
 
 import de.softwareforge.testing.postgres.junit5.EmbeddedPgExtension;
 import de.softwareforge.testing.postgres.junit5.MultiDatabaseBuilder;
 import org.jdbi.v3.core.Handle;
+import org.jdbi.v3.core.config.ConfigRegistry;
+import org.jdbi.v3.core.generic.GenericType;
 import org.jdbi.v3.core.locator.ClasspathSqlLocator;
+import org.jdbi.v3.core.qualifier.QualifiedType;
 import org.jdbi.v3.core.statement.Call;
 import org.jdbi.v3.core.statement.OutParameters;
+import org.jdbi.v3.jackson2.Jackson2Plugin;
+import org.jdbi.v3.json.Json;
+import org.jdbi.v3.json.JsonConfig;
+import org.jdbi.v3.json.JsonMapper.TypedJsonMapper;
 import org.jdbi.v3.testing.junit5.JdbiExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -33,7 +41,7 @@ public class CallTest {
     public static EmbeddedPgExtension pg = MultiDatabaseBuilder.instanceWithDefaults().build();
 
     @RegisterExtension
-    public JdbiExtension pgExtension = JdbiExtension.postgres(pg);
+    public JdbiExtension pgExtension = JdbiExtension.postgres(pg).withPlugin(new Jackson2Plugin());
 
     @Test
     public void testCall() {
@@ -56,4 +64,34 @@ public class CallTest {
             assertThat(sum).isEqualTo(22);
         }
     }
+
+    @Test
+    public void testJsonbOutParameter() {
+        Handle handle = pgExtension.getSharedHandle();
+        handle.execute("CREATE FUNCTION account_info(active boolean, profile OUT jsonb) AS $$ "
+            + "SELECT CASE WHEN active THEN jsonb_build_object('name', 'Ada', 'verified', true) END "
+            + "$$ LANGUAGE sql");
+
+        assertThat(readProfile(handle, true)).isEqualTo(Map.of("name", "Ada", "verified", true));
+        assertThat(readProfile(handle, false)).isNull();
+    }
+
+    // tag::jsonbOutParameter[]
+    private static Map<?, ?> readProfile(Handle handle, boolean active) {
+        ConfigRegistry config = handle.getConfig();
+        QualifiedType<Map<String, Object>> type = QualifiedType.of(new GenericType<Map<String, Object>>() {})
+            .with(Json.class);
+        TypedJsonMapper mapper = config.get(JsonConfig.class).getJsonMapper().forType(type, config);
+
+        try (Call call = handle.createCall("{:profile = call account_info(:active)}")) {
+            OutParameters result = call.bind("active", active)
+                .registerOutParameter("profile", Types.OTHER, (position, statement) -> {
+                    Object json = statement.getObject(position);
+                    return json == null ? null : mapper.fromJson(json.toString(), config);
+                })
+                .invoke();
+            return result.getObject("profile", Map.class);
+        }
+    }
+    // end::jsonbOutParameter[]
 }
