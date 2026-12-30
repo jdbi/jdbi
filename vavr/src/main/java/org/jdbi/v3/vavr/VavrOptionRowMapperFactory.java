@@ -19,6 +19,7 @@ import java.util.Optional;
 import io.vavr.control.Option;
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.generic.GenericTypes;
+import org.jdbi.v3.core.internal.WrappingRowMapper;
 import org.jdbi.v3.core.mapper.NoSuchMapperException;
 import org.jdbi.v3.core.mapper.RowMapper;
 import org.jdbi.v3.core.mapper.RowMapperFactory;
@@ -39,6 +40,6 @@ class VavrOptionRowMapperFactory implements RowMapperFactory {
         return config.get(RowMappers.class).findFor(
                 GenericTypes.findGenericParameter(type, Option.class)
                     .orElseThrow(() -> new NoSuchMapperException("No mapper for raw vavr Option type")))
-            .map(mapper -> (r, ctx) -> Option.of(mapper.map(r, ctx)));
+            .map(mapper -> new WrappingRowMapper<>(mapper, Option::of));
     }
 }

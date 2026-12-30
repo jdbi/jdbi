@@ -13,6 +13,7 @@
  */
 package org.jdbi.v3.vavr;
 
+import io.vavr.Tuple;
 import io.vavr.Tuple1;
 import io.vavr.Tuple2;
 import io.vavr.Tuple3;
@@ -144,6 +145,19 @@ public class TestVavrTupleRowMapperFactoryWithDB {
                 .one())
                 .isInstanceOf(NoSuchMapperException.class)
                 .hasMessageContaining("TupleMappers config class");
+    }
+
+    @Test
+    public void testMapTuple3WithColumnsBeforeRowMapperShouldSucceed() {
+        Handle handle = h2Extension.getSharedHandle();
+        handle.registerRowMapper(new SomethingMapper());
+
+        Tuple3<Integer, Integer, Something> result = handle
+                .createQuery("select intValue, integerValue, id, name from something where id = 1")
+                .mapTo(new GenericType<Tuple3<Integer, Integer, Something>>() {})
+                .one();
+
+        assertThat(result).isEqualTo(Tuple.of(100, 99, new Something(1, "eric")));
     }
 
     @Test

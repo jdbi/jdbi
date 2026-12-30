@@ -8161,6 +8161,41 @@ handle.registerRowMapper(
 )
 ----
 
+==== Mapping pairs and triples
+
+With the default `KotlinPlugin`, a query can return a `Pair` or a `Triple`.
+Use one for a small query whose result stays close to the call. In other cases, a data class with named properties is easier to read.
+
+[source,kotlin]
+----
+val names = handle.createQuery("select name, id from something order by id")
+    .mapTo<Pair<String, Int>>()
+    .list()
+----
+
+Jdbi maps the elements in order:
+
+* An element whose type has a column mapper uses the column at its position, regardless of the column name.
+* From the first element without a column mapper, such as a data class, this element and all later ones need row mappers. A row mapper reads from the whole row.
+
+Put the single-column elements first, because Jdbi does not know how many columns a row mapper reads:
+
+[source,kotlin]
+----
+val thingsWithCount = handle.createQuery("select count(*) over (), id, name from something")
+    .mapTo<Pair<Int, Thing>>()
+    .list()
+----
+
+With strict matching (`ReflectionMappers.setStrictMatching(true)`), a data class rejects the columns of the other elements, so this query fails.
+
+A nested `Pair` or `Triple` that maps by position starts at the first column, so it cannot follow a single-column element.
+
+Jdbi does not check the nullability of an element type.
+If a column can be `null`, declare a nullable type, such as `Pair<String, Int?>`.
+
+SQL Object methods can also return a `Pair` or a `Triple`.
+
 ==== Registering mappers for generic types
 
 A mapper that is registered for a generic type matches only the type that Jdbi looks up for a constructor parameter, property, or method.
@@ -9326,8 +9361,9 @@ Tuple2<City, Address> tupleProjection = handle
     .one();
 ----
 
-If you want to mix complex types and simple ones we also got you covered.
-Using the `TupleMappers` class you can configure your projections.(In fact, you have to - read below!)
+A tuple can also mix simple and complex types.
+Without configuration, put the simple types first: Jdbi maps each one from the column at its position, up to the first type that needs a row mapper.
+For any other order, set the column of each simple type with the `TupleMappers` class:
 
 [source,java,indent=0]
 ----
@@ -9343,9 +9379,9 @@ Tuple3<City, String, Integer> result = handle
 Bear in mind:
 
 * The configuration of the columns is 1-based, since they reflect the tuples' values (which you would query by e.g. `._1`).
-* Tuples are always mapped fully column-wise or fully via row mappers.
-If you want to mix row-mapped types and single-column mappings the
-`TupleMappers` must be configured properly i.e. all non row-mapped tuple indices must be provided with a column configuration!
+* If you configure a column for any element, configure one for each element that has no row mapper.
+* A type that has both a column mapper and a row mapper uses its column mapper, unless it follows an element that uses a row mapper.
+* A nested tuple maps by position from the first column, so it cannot follow an element that maps by position.
 
 == Cookbook
 

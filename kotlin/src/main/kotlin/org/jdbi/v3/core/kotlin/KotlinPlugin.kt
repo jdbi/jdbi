@@ -15,6 +15,7 @@ package org.jdbi.v3.core.kotlin
 
 import org.jdbi.v3.core.Jdbi
 import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
+import org.jdbi.v3.core.kotlin.internal.KotlinTupleMapperFactory
 import org.jdbi.v3.core.kotlin.internal.KotlinValueClassArgumentFactory
 import org.jdbi.v3.core.kotlin.internal.KotlinValueClassColumnMapperFactory
 import org.jdbi.v3.core.mapper.RowMappers
@@ -25,11 +26,12 @@ import org.jdbi.v3.core.spi.JdbiPlugin
  *
  *  * Kotlin inference interceptor that handles the [KotlinMapper] for registered types.
  *  * Kotlin mapper factory that creates implicit mappers for any data class.
+ *  * Kotlin mapper factory that maps rows to [Pair] and [Triple].
  *  * Kotlin argument factory that binds Kotlin value classes as arguments.
  *  * Kotlin column mapper factory that maps Kotlin value classes from result sets.
  *  * Support for using Handles in Coroutines.
  *
- *   @property installKotlinMapperFactory If true, install support for data and value classes. The default is `true`.
+ *   @property installKotlinMapperFactory If true, install support for data classes, value classes, [Pair], and [Triple]. The default is `true`.
  *   @property enableCoroutineSupport If true, enable support for Kotlin Coroutines. The default is `false`.
  */
 class KotlinPlugin(private val installKotlinMapperFactory: Boolean = true, private val enableCoroutineSupport: Boolean = false) : JdbiPlugin.Singleton() {
@@ -41,6 +43,7 @@ class KotlinPlugin(private val installKotlinMapperFactory: Boolean = true, priva
 
         if (installKotlinMapperFactory) {
             jdbi.registerRowMapper(KotlinMapperFactory())
+            jdbi.registerRowMapper(KotlinTupleMapperFactory())
             jdbi.registerColumnMapper(KotlinValueClassColumnMapperFactory())
             jdbi.registerArgument(KotlinValueClassArgumentFactory())
         }
