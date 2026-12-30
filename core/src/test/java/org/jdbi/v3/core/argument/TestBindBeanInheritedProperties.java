@@ -13,6 +13,7 @@
  */
 package org.jdbi.v3.core.argument;
 
+import java.beans.IntrospectionException;
 import java.beans.PropertyDescriptor;
 import java.beans.SimpleBeanInfo;
 import java.util.AbstractMap;
@@ -33,11 +34,13 @@ import org.jdbi.v3.core.qualifier.QualifiedType;
 import org.jdbi.v3.core.statement.PreparedBatch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 public class TestBindBeanInheritedProperties {
 
@@ -87,21 +90,49 @@ public class TestBindBeanInheritedProperties {
 
     @Test
     public void bindsPropertyOfInterface() {
-        assertThat(handle.createQuery("select :name").bindBean(new Opaque()).mapTo(String.class).one()).isEqualTo("opaque");
+        assertThat(bindName(new Opaque())).isEqualTo("opaque");
     }
 
     @Test
     public void mostSpecificInterfaceProvidesProperty() {
-        assertThat(BeanPropertiesFactory.argumentPropertiesFor(Opaque.class, new ConfigRegistry()).getProperties().get("name").getQualifiedType())
-                .isEqualTo(QualifiedType.of(String.class).with(NVarchar.class));
+        assertThat(nameType(Opaque.class)).isEqualTo(QualifiedType.of(String.class).with(NVarchar.class));
     }
 
     @Test
     public void ownPropertyTakesPrecedence() {
-        assertThat(BeanPropertiesFactory.argumentPropertiesFor(Named.class, new ConfigRegistry()).getProperties().get("name").getQualifiedType())
-                .isEqualTo(QualifiedType.of(CharSequence.class));
-        assertThat(BeanPropertiesFactory.argumentPropertiesFor(Nicknamed.class, new ConfigRegistry()).getProperties().get("name").getQualifiedType())
-                .isEqualTo(QualifiedType.of(String.class).with(NVarchar.class));
+        assertThat(nameType(Named.class)).isEqualTo(QualifiedType.of(CharSequence.class));
+        assertThat(nameType(Nicknamed.class)).isEqualTo(QualifiedType.of(String.class).with(NVarchar.class));
+    }
+
+    @Test
+    public void superclassTakesPrecedenceOverInterface() {
+        assertThat(nameType(OpaqueChild.class)).isEqualTo(QualifiedType.of(StringBuilder.class));
+    }
+
+    @Test
+    public void inheritedGetterReplacesPropertyWithoutGetter() {
+        assertThat(bindName(new SetterOnly())).isEqualTo("setter only");
+    }
+
+    @Test
+    public void bindsPropertyOfInterfaceWhenClassIsRejected() {
+        assertThat(bindName(new Rejected())).isEqualTo("rejected");
+    }
+
+    @Test
+    @DisabledInNativeImage // a native image does not find the BeanInfo
+    public void reportsRejectedClassWithoutProperties() {
+        assertThatThrownBy(() -> bindName(new RejectedWithoutInterface()))
+                .isInstanceOf(LinkageError.class)
+                .hasMessage("rejected");
+    }
+
+    private String bindName(Object bean) {
+        return handle.createQuery("select :name").bindBean(bean).mapTo(String.class).one();
+    }
+
+    private static QualifiedType<?> nameType(Class<?> beanClass) {
+        return BeanPropertiesFactory.argumentPropertiesFor(beanClass, new ConfigRegistry()).getProperties().get("name").getQualifiedType();
     }
 
     private void insertBatch(Iterable<Map.Entry<Integer, String>> entries) {
@@ -142,4 +173,62 @@ public class TestBindBeanInheritedProperties {
             return new PropertyDescriptor[0];
         }
     }
+
+    public abstract static class Parent {
+        public StringBuilder getName() {
+            return new StringBuilder("parent");
+        }
+    }
+
+    static class OpaqueChild extends Parent implements HasName {}
+
+    public interface HasName {
+        Object getName();
+    }
+
+    /**
+     * Hides the properties of the superclass too.
+     */
+    public static class OpaqueChildBeanInfo extends OpaqueBeanInfo {}
+
+    static class SetterOnly implements Named {
+        @Override
+        public String getName() {
+            return "setter only";
+        }
+
+        public void setName(String name) {}
+    }
+
+    public static class SetterOnlyBeanInfo extends SimpleBeanInfo {
+        @Override
+        public PropertyDescriptor[] getPropertyDescriptors() {
+            try {
+                return new PropertyDescriptor[] {new PropertyDescriptor("name", SetterOnly.class, null, "setName")};
+            } catch (IntrospectionException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    static class Rejected implements Named {
+        @Override
+        public String getName() {
+            return "rejected";
+        }
+    }
+
+    /**
+     * Rejects the class, as a native image with exact reachability metadata does.
+     */
+    public static class RejectedBeanInfo extends SimpleBeanInfo {
+        @Override
+        public PropertyDescriptor[] getPropertyDescriptors() {
+            throw new LinkageError("rejected");
+        }
+    }
+
+    static class RejectedWithoutInterface {}
+
+    public static class RejectedWithoutInterfaceBeanInfo extends RejectedBeanInfo {}
 }

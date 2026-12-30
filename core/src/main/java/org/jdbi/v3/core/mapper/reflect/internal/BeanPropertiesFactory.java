@@ -81,20 +81,33 @@ public class BeanPropertiesFactory {
     private static Map<String, BeanPojoProperty<?>> findArgumentProperties(ConfigRegistry config, Class<?> beanClass) {
         final Type beanType = addMissingWildcards(beanClass);
         final Map<String, BeanPojoProperty<?>> properties = new HashMap<>();
-        propertyDescriptors(beanClass)
-                .forEach(p -> properties.put(p.getName(), new BeanPojoProperty<>(config, p, beanType)));
-        for (Class<?> supertype : accessibleSupertypes(beanClass)) {
-            propertyDescriptors(supertype)
-                    .filter(p -> p.getReadMethod() != null)
-                    .forEach(p -> properties.computeIfAbsent(p.getName(), name -> new BeanPojoProperty<>(config, p, beanType)));
+        LinkageError failure = null;
+        for (Class<?> type : withAccessibleSupertypes(beanClass)) {
+            try {
+                propertyDescriptors(type)
+                        .filter(p -> isMissing(properties.get(p.getName()), p))
+                        .forEach(p -> properties.put(p.getName(), new BeanPojoProperty<>(config, p, beanType)));
+            } catch (LinkageError e) {
+                // a native image with exact reachability metadata rejects a type that is not registered
+                if (failure == null) {
+                    failure = e;
+                }
+            }
+        }
+        if (properties.isEmpty() && failure != null) {
+            throw failure;
         }
         return properties;
     }
 
+    private static boolean isMissing(BeanPojoProperty<?> known, PropertyDescriptor candidate) {
+        return known == null || (known.getter == null && candidate.getReadMethod() != null);
+    }
+
     /**
-     * Superclasses come first, then interfaces. A type always comes before its own supertypes.
+     * The type itself comes first, then superclasses, then interfaces. An interface comes before the interfaces it extends.
      */
-    private static List<Class<?>> accessibleSupertypes(Class<?> type) {
+    private static List<Class<?>> withAccessibleSupertypes(Class<?> type) {
         final List<Class<?>> superclasses = new ArrayList<>();
         final List<Class<?>> interfaces = new ArrayList<>();
         for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
@@ -103,9 +116,9 @@ public class BeanPropertiesFactory {
             }
             addInterfaces(c, interfaces);
         }
-        return Stream.concat(superclasses.stream(), interfaces.stream())
-                .filter(BeanPropertiesFactory::isAccessible)
-                .toList();
+        final Stream<Class<?>> supertypes = Stream.concat(superclasses.stream(), interfaces.stream())
+                .filter(BeanPropertiesFactory::isAccessible);
+        return Stream.concat(Stream.of(type), supertypes).toList();
     }
 
     private static void addInterfaces(Class<?> type, List<Class<?>> interfaces) {

@@ -30,6 +30,7 @@
     {"type":"org.jdbi.v3.core.Something","allPublicConstructors": true,"allPublicMethods": true},
     {"type":"org.jdbi.v3.core.argument.TestBindBeanInheritedProperties$Named","allPublicMethods": true},
     {"type":"org.jdbi.v3.core.argument.TestBindBeanInheritedProperties$Nicknamed","allPublicMethods": true},
+    {"type":"org.jdbi.v3.core.argument.TestBindBeanInheritedProperties$Parent","allPublicMethods": true},
     {"type":"org.jdbi.v3.core.argument.TestNamedParams$1","allPublicConstructors": true,"allPublicMethods": true,"allDeclaredFields": true},
     {"type":"org.jdbi.v3.core.argument.TestNamedParams$2","allPublicConstructors": true,"allPublicMethods": true,"allDeclaredFields": true},
     {"type":"org.jdbi.v3.core.mapper.ImmutableAlternateColumnName","methods":[{"name":"builder"}]},
