@@ -1,5 +1,7 @@
 {
   "reflection": [
+    {"type":"java.lang.ObjectBeanInfo"},
+    {"type":"java.lang.ObjectCustomizer"},
     {"type":"java.util.Map$Entry","allPublicMethods": true},
     {"type":"java.util.Map$EntryBeanInfo"},
     {"type":"java.util.Map$EntryCustomizer"},

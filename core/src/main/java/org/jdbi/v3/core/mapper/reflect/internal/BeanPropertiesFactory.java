@@ -88,7 +88,9 @@ public class BeanPropertiesFactory {
                         .filter(p -> isMissing(properties.get(p.getName()), p))
                         .forEach(p -> properties.put(p.getName(), new BeanPojoProperty<>(config, p, beanType)));
             } catch (LinkageError e) {
-                // a native image with exact reachability metadata rejects a type that is not registered
+                if (!isMissingRegistration(e)) {
+                    throw e;
+                }
                 if (failure == null) {
                     failure = e;
                 }
@@ -98,6 +100,14 @@ public class BeanPropertiesFactory {
             throw failure;
         }
         return properties;
+    }
+
+    /**
+     * A native image with exact reachability metadata rejects a type that is not registered. The error class exists only
+     * in GraalVM, so this compares its name.
+     */
+    private static boolean isMissingRegistration(LinkageError e) {
+        return e.getClass().getName().endsWith("MissingReflectionRegistrationError");
     }
 
     private static boolean isMissing(BeanPojoProperty<?> known, PropertyDescriptor candidate) {

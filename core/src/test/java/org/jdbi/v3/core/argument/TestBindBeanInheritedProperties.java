@@ -123,8 +123,16 @@ public class TestBindBeanInheritedProperties {
     @DisabledInNativeImage // a native image does not find the BeanInfo
     public void reportsRejectedClassWithoutProperties() {
         assertThatThrownBy(() -> bindName(new RejectedWithoutInterface()))
-                .isInstanceOf(LinkageError.class)
+                .isInstanceOf(MissingReflectionRegistrationError.class)
                 .hasMessage("rejected");
+    }
+
+    @Test
+    @DisabledInNativeImage // a native image does not find the BeanInfo
+    public void reportsOtherLinkageErrorDespiteInterface() {
+        assertThatThrownBy(() -> bindName(new Broken()))
+                .isInstanceOf(NoClassDefFoundError.class)
+                .hasMessage("broken");
     }
 
     private String bindName(Object bean) {
@@ -224,7 +232,35 @@ public class TestBindBeanInheritedProperties {
     public static class RejectedBeanInfo extends SimpleBeanInfo {
         @Override
         public PropertyDescriptor[] getPropertyDescriptors() {
-            throw new LinkageError("rejected");
+            throw new MissingReflectionRegistrationError("rejected");
+        }
+    }
+
+    /**
+     * Has the name of the GraalVM error, which is not on the class path.
+     */
+    static class MissingReflectionRegistrationError extends LinkageError {
+        private static final long serialVersionUID = 1L;
+
+        MissingReflectionRegistrationError(String message) {
+            super(message);
+        }
+    }
+
+    static class Broken implements Named {
+        @Override
+        public String getName() {
+            return "broken";
+        }
+    }
+
+    /**
+     * Fails, as a class with a missing dependency does.
+     */
+    public static class BrokenBeanInfo extends SimpleBeanInfo {
+        @Override
+        public PropertyDescriptor[] getPropertyDescriptors() {
+            throw new NoClassDefFoundError("broken");
         }
     }
 
