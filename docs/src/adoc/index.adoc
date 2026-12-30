@@ -10557,6 +10557,10 @@ For example, you would fill in `META-INF/native-image/<groupId>/<artifactId>/rea
 }
 ----
 
+To bind an object with `bindBean()` or `@BindBean`, register its class with `"allPublicMethods": true`.
+If the class is not known at build time, register a public interface that declares the getters instead.
+Jdbi registers `Map.Entry`.
+
 SQL objects that use the <<generator, code generator>> need no reachability metadata.
 The generator registers each implementation with the `ServiceLoader`, which native-image supports without configuration.
 

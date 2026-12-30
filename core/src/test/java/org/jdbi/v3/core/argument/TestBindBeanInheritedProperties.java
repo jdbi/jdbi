@@ -1,0 +1,145 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.jdbi.v3.core.argument;
+
+import java.beans.PropertyDescriptor;
+import java.beans.SimpleBeanInfo;
+import java.util.AbstractMap;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+
+import com.google.common.collect.ImmutableMap;
+import org.jdbi.v3.core.Handle;
+import org.jdbi.v3.core.config.ConfigRegistry;
+import org.jdbi.v3.core.junit5.H2DatabaseExtension;
+import org.jdbi.v3.core.mapper.reflect.internal.BeanPropertiesFactory;
+import org.jdbi.v3.core.qualifier.NVarchar;
+import org.jdbi.v3.core.qualifier.QualifiedType;
+import org.jdbi.v3.core.statement.PreparedBatch;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+public class TestBindBeanInheritedProperties {
+
+    @RegisterExtension
+    public H2DatabaseExtension h2Extension = H2DatabaseExtension.instance();
+
+    private Handle handle;
+
+    @BeforeEach
+    public void setUp() {
+        handle = h2Extension.getSharedHandle();
+        handle.execute("create table entry (id int, name varchar)");
+    }
+
+    static Stream<Map<Integer, String>> maps() {
+        return Stream.of(
+                Map.of(1, "a", 2, "b"),
+                new HashMap<>(Map.of(1, "a", 2, "b")),
+                new TreeMap<>(Map.of(1, "a", 2, "b")),
+                ImmutableMap.of(1, "a", 2, "b"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("maps")
+    public void bindsMapEntry(Map<Integer, String> map) {
+        for (Map.Entry<Integer, String> entry : map.entrySet()) {
+            handle.createUpdate("insert into entry (id, name) values (:e.key, :e.value)").bindBean("e", entry).execute();
+        }
+        assertThat(names()).containsExactly("a", "b");
+    }
+
+    @ParameterizedTest
+    @MethodSource("maps")
+    public void bindsMapEntryBatch(Map<Integer, String> map) {
+        insertBatch(map.entrySet());
+        assertThat(names()).containsExactly("a", "b");
+    }
+
+    @Test
+    public void bindsBatchOfMixedEntryClasses() {
+        List<Map.Entry<Integer, String>> entries = new ArrayList<>(Map.of(1, "a").entrySet());
+        entries.add(new AbstractMap.SimpleEntry<>(2, "b"));
+        entries.addAll(new HashMap<>(Map.of(3, "c")).entrySet());
+        insertBatch(entries);
+        assertThat(names()).containsExactly("a", "b", "c");
+    }
+
+    @Test
+    public void bindsPropertyOfInterface() {
+        assertThat(handle.createQuery("select :name").bindBean(new Opaque()).mapTo(String.class).one()).isEqualTo("opaque");
+    }
+
+    @Test
+    public void mostSpecificInterfaceProvidesProperty() {
+        assertThat(BeanPropertiesFactory.argumentPropertiesFor(Opaque.class, new ConfigRegistry()).getProperties().get("name").getQualifiedType())
+                .isEqualTo(QualifiedType.of(String.class).with(NVarchar.class));
+    }
+
+    @Test
+    public void ownPropertyTakesPrecedence() {
+        assertThat(BeanPropertiesFactory.argumentPropertiesFor(Named.class, new ConfigRegistry()).getProperties().get("name").getQualifiedType())
+                .isEqualTo(QualifiedType.of(CharSequence.class));
+        assertThat(BeanPropertiesFactory.argumentPropertiesFor(Nicknamed.class, new ConfigRegistry()).getProperties().get("name").getQualifiedType())
+                .isEqualTo(QualifiedType.of(String.class).with(NVarchar.class));
+    }
+
+    private void insertBatch(Iterable<Map.Entry<Integer, String>> entries) {
+        PreparedBatch batch = handle.prepareBatch("insert into entry (id, name) values (:key, :value)");
+        entries.forEach(entry -> batch.bindBean(entry).add());
+        batch.execute();
+    }
+
+    private List<String> names() {
+        return handle.createQuery("select name from entry order by id").mapTo(String.class).list();
+    }
+
+    public interface Named {
+        CharSequence getName();
+    }
+
+    public interface Nicknamed extends Named {
+        @Override
+        @NVarchar
+        String getName();
+    }
+
+    // Named comes first, to show that the order of declaration does not matter
+    static class Opaque implements Named, Nicknamed {
+        @Override
+        public String getName() {
+            return "opaque";
+        }
+    }
+
+    /**
+     * Hides the properties of {@link Opaque} from the {@link java.beans.Introspector}, as a native image does
+     * for a class without reachability metadata.
+     */
+    public static class OpaqueBeanInfo extends SimpleBeanInfo {
+        @Override
+        public PropertyDescriptor[] getPropertyDescriptors() {
+            return new PropertyDescriptor[0];
+        }
+    }
+}

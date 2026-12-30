@@ -7,6 +7,9 @@
   `Script` and `ClasspathSqlLocator.removingComments()` now also keep double-quoted and backtick-quoted text whole,
   with the semicolons and comment markers inside it. A double-quoted identifier that ends in a backslash, or a
   bracketed name that contains `"` or `$tag$`, can join two statements (#1644, thanks @DarkCreative !)
+- `bindBean()` and `@BindBean` now find a property that the class of the object does not provide on its public
+  superclasses and interfaces. In a GraalVM native image, `Map.Entry` objects now bind without extra reachability
+  metadata, and metadata for a public interface is sufficient to bind the classes that implement it.
 
 # 3.56.0
 
