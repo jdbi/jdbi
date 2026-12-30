@@ -35,7 +35,7 @@ public class BeanPropertyArguments extends PojoPropertyArguments {
     }
 
     public BeanPropertyArguments(String prefix, Object bean, ConfigRegistry config) {
-        super(prefix, bean, BeanPropertiesFactory.propertiesFor(bean.getClass(), config), config);
+        super(prefix, bean, BeanPropertiesFactory.argumentPropertiesFor(bean.getClass(), config), config);
     }
 
     @Override

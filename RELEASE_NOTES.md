@@ -1,10 +1,16 @@
 # Unreleased
 
+- Fix SQL text corruption when several threads parse statements on a CPU with a weak memory model, such as AWS Graviton.
+  Jdbi now works around the ANTLR defect antlr/antlr4#4901 (#2898, thanks @wendigo and @lukasz-stec !)
 - Reduce lock contention on configuration cache hits during concurrent binding and mapping (#3089, thanks @dain !)
 - Fix `Script` splitting a PostgreSQL dollar-quoted string, such as a function body, at the semicolons inside it.
   `Script` and `ClasspathSqlLocator.removingComments()` now also keep double-quoted and backtick-quoted text whole,
   with the semicolons and comment markers inside it. A double-quoted identifier that ends in a backslash, or a
   bracketed name that contains `"` or `$tag$`, can join two statements (#1644, thanks @DarkCreative !)
+- `bindBean()` and `@BindBean` now find a property that the class of the object does not provide on its public
+  superclasses and interfaces. In a GraalVM native image, `Map.Entry` objects now bind without extra reachability
+  metadata, and an application can register a public interface instead of the classes that implement it. This includes
+  a property that a custom `BeanInfo` hides, if a public supertype declares it.
 - Fix the Kotlin extension `mapTo<T>()` to look up the full generic type, as `mapTo(GenericType)` does. It dropped the
   type arguments, so `mapTo<List<String>>()` found no mapper and a mapper registered for `Id<User>` was ignored.
   Behavior change: a mapper registered for the raw class, e.g. `Id::class.java`, no longer applies to
