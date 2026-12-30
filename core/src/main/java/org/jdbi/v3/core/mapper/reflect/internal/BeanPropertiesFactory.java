@@ -69,11 +69,12 @@ public class BeanPropertiesFactory {
      * provide comes from its public superclasses and interfaces. A native image needs this for a class without
      * reachability metadata that implements an interface with metadata.
      *
+     * @param <T> the bean type
      * @param beanClass the runtime class of the bean
      * @param config the configuration
      * @return the properties, which can not create an instance
      */
-    public static PojoProperties<?> argumentPropertiesFor(Class<?> beanClass, ConfigRegistry config) {
+    public static <T> PojoProperties<T> argumentPropertiesFor(Class<T> beanClass, ConfigRegistry config) {
         return new BeanArgumentProperties<>(beanClass, config);
     }
 
@@ -104,7 +105,7 @@ public class BeanPropertiesFactory {
         }
         return Stream.concat(superclasses.stream(), interfaces.stream())
                 .filter(BeanPropertiesFactory::isAccessible)
-                .collect(Collectors.toList());
+                .toList();
     }
 
     private static void addInterfaces(Class<?> type, List<Class<?>> interfaces) {
@@ -154,10 +155,10 @@ public class BeanPropertiesFactory {
 
     static class BeanArgumentProperties<T> extends PojoProperties<T> {
 
-        private final Class<?> beanClass;
+        private final Class<T> beanClass;
         private final ConfigRegistry config;
 
-        BeanArgumentProperties(Class<?> beanClass, ConfigRegistry config) {
+        BeanArgumentProperties(Class<T> beanClass, ConfigRegistry config) {
             super(beanClass);
             this.beanClass = beanClass;
             this.config = config;
