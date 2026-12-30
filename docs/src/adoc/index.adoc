@@ -8148,7 +8148,7 @@ qryAll.mapTo<Thing>().useSequence {
 }
 ----
 
-`mapTo<T>()` looks up the full type, including its type arguments, as `mapTo(object : GenericType<T>() {})` does.
+`mapTo<T>()` looks up the full type, including its type arguments.
 A mapper that is registered for a raw generic class, such as `Id::class.java`, does not apply to `mapTo<Id<User>>()`.
 To map every `Id<...>` type with one mapper, register a factory that compares the erased type:
 
@@ -8186,7 +8186,7 @@ registerColumnMapper(object : GenericType<List<A>>() {}) { rs, col, _ -> rs.getS
 For any other element type, such as an interface, an abstract, sealed, or open class, or an enum with constant bodies, the matching registration depends on the lookup:
 
 * For a primary constructor parameter, register `GenericType<List<A>>` without the annotation, or a mapper class.
-* For a `var` member property or a SqlObject method that maps a `List<A>`, register `GenericType<List<@JvmSuppressWildcards A>>`.
+* For a `var` member property, a SqlObject method that maps a `List<A>`, or `mapTo<List<A>>()`, register `GenericType<List<@JvmSuppressWildcards A>>`.
 * If you map the type in both places, register the mapper twice, once with each form.
 
 A registration that does not match does not always cause an error.
