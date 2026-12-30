@@ -44,13 +44,13 @@ Allowing code like:
 
 ```
 val qry = handle.createQuery("select id, name from something where id = :id")
-val things = qry.bind("id", brian.idAndName.id).mapTo<Thing>.list()
+val things = qry.bind("id", brian.idAndName.id).mapTo<Thing>().list()
 ```
 
 and for using a Sequence that is auto closed:
 
 ```
-qryAll.mapTo<Thing>.useSequence {
+qryAll.mapTo<Thing>().useSequence {
     it.forEach(::println)
 }
 ```
