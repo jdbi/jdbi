@@ -11,6 +11,12 @@
   superclasses and interfaces. In a GraalVM native image, `Map.Entry` objects now bind without extra reachability
   metadata, and an application can register a public interface instead of the classes that implement it. This includes
   a property that a custom `BeanInfo` hides, if a public supertype declares it.
+- Fix the Kotlin extension `mapTo<T>()` to look up the full generic type, as a SqlObject method does. It dropped the
+  type arguments, so `mapTo<List<String>>()` found no mapper and a mapper registered for `Id<User>` was ignored.
+  Behavior change: a mapper registered for the raw class, e.g. `Id::class.java`, no longer applies to
+  `mapTo<Id<User>>()`. With `KotlinPlugin`, Jdbi can use its default Kotlin mapper instead, without an error. Register
+  the mapper for the full type, or register a `RowMapperFactory` that compares the erased type. The extension is
+  inline, so a caller gets the change when you recompile it
 
 # 3.56.0
 
