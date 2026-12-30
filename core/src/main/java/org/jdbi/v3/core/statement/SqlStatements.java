@@ -294,11 +294,14 @@ public final class SqlStatements implements JdbiConfig<SqlStatements> {
     }
 
     /**
-     * Sets whether or not an exception should be thrown when any arguments are given to a query but not actually used in it.
-     * Unused bindings tend to be bugs or oversights, but are not always.
-     * Defaults to false: unused bindings are not allowed.
+     * Controls the checks for unused bindings. By default, Jdbi rejects bindings
+     * for statements with no parameters. For statements with positional parameters,
+     * it also rejects extra positional arguments.
+     * <p>
+     * For statements with named parameters, Jdbi looks up each required name
+     * and ignores extra names regardless of this setting.
      *
-     * @param unusedBindingAllowed the new setting
+     * @param unusedBindingAllowed whether to allow unused bindings (default {@code false})
      * @return this
      * @see org.jdbi.v3.core.argument.Argument
      */

@@ -14,8 +14,10 @@
 package org.jdbi.v3.core.kotlin
 
 import org.assertj.core.api.Assertions.assertThat
+import org.jdbi.v3.core.HandleCallback
 import org.jdbi.v3.core.generic.GenericType
 import org.jdbi.v3.core.generic.GenericTypes.getErasedType
+import org.jdbi.v3.core.mapper.ColumnMapper
 import org.jdbi.v3.core.mapper.RowMapper
 import org.jdbi.v3.core.mapper.RowMapperFactory
 import org.jdbi.v3.testing.junit5.JdbiExtension
@@ -34,6 +36,32 @@ class KotlinMapToTest {
     class Order
 
     data class Id<T>(val value: Long)
+
+    interface Shape
+
+    data class Square(val size: Int) : Shape
+
+    private inline fun <reified T : Any> queryInInlineLambda(sql: String): T = h2Extension.jdbi.withHandleUnchecked { it.createQuery(sql).mapTo<T>().one() }
+
+    private inline fun <reified T : Any> queryInCallback(sql: String): T {
+        val callback = HandleCallback<T, RuntimeException> { it.createQuery(sql).mapTo<T>().one() }
+        return h2Extension.jdbi.withHandle(callback)
+    }
+
+    @Test
+    fun keepsTypeOfReifiedCallerInLambda() {
+        assertThat(queryInInlineLambda<String>("select 'Brian'")).isEqualTo("Brian")
+        assertThat(queryInInlineLambda<List<String>>("select array['Brian']")).containsExactly("Brian")
+        assertThat(queryInCallback<String>("select 'Brian'")).isEqualTo("Brian")
+        assertThat(queryInCallback<List<String>>("select array['Brian']")).containsExactly("Brian")
+    }
+
+    @Test
+    fun mapsListOfInterfaceWithElementMapper() {
+        handle.registerColumnMapper(Shape::class.java, ColumnMapper { rs, column, _ -> Square(rs.getInt(column)) })
+
+        assertThat(handle.createQuery("select array[2]").mapTo<List<Shape>>().one()).containsExactly(Square(2))
+    }
 
     @Test
     fun mapsListFromArray() {

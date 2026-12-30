@@ -14,6 +14,8 @@
 
 lexer grammar ColonStatementLexer;
 
+options { superClass = JdbiLexer; }
+
 fragment QUOTE: '\'';
 fragment ESCAPE: '\\';
 fragment ESCAPE_QUOTE: ESCAPE QUOTE;

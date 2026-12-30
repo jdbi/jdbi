@@ -924,9 +924,23 @@ Results must be consumed before closing the statement because closing it will al
 The link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object can either be returned from the Call using link:{jdbidocs}/core/statement/Call.html#invoke()[Call#invoke()^] or it can be processed as a consumer argument with link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Consumer)[Call#invoke(Consumer)^] or a function argument with
 link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Call#invoke(Function)^].
 
-[WARNING]
-Due to design constraints within JDBC, the parameter data types available through link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] are limited to those types supported directly by JDBC.
-This cannot be expanded through e.g. mapper registration.
+===== Mapping an output parameter
+
+A `Call` reads output parameters through JDBC's `CallableStatement`.
+To convert an output value, pass a link:{jdbidocs}/core/statement/CallableStatementMapper.html[CallableStatementMapper^] to `registerOutParameter`.
+
+For example, suppose the PostgreSQL function `account_info(active boolean, OUT profile jsonb)` returns a JSON object or SQL `NULL`.
+With the <<Jackson 2>> plugin installed, the following example uses the configured JSON mapper to read the object as a `Map<String, Object>`.
+
+[source,java,indent=0]
+----
+include::{exampledir}/CallTest.java[tags=jsonbOutParameter]
+----
+
+The PostgreSQL driver expects `getObject` for the `jsonb` output registered as `Types.OTHER`.
+Check for SQL `NULL` before passing the JSON text to the mapper.
+
+If you only need the JSON text, register the parameter without a mapper and call link:{jdbidocs}/core/statement/OutParameters.html#getString(java.lang.String)[OutParameters#getString()^], which returns `null` for SQL `NULL`.
 
 ===== Using a ResultSet for procedure output values
 
@@ -3992,10 +4006,13 @@ Jdbi provides link:{jdbidocs}/core/statement/Slf4JSqlLogger.html[Slf4JSqlLogger^
 Custom implementations must implement link:{jdbidocs}/core/statement/TemplateEngine.html[TemplateEngine^].
 
 
-| unusedBindingsAllowed
+| unusedBindingAllowed
 ^| boolean ^| `false`
-<| All bindings to a SQL operation must be used or an exception is thrown. If this setting is `true`, then unused bindings in a SQL operation are
-ignored.
+<| By default, Jdbi rejects bindings for statements with no parameters.
+For statements with positional parameters (`?`), Jdbi also rejects extra positional arguments.
+Set this option to `true` to allow both.
+For named parameters, Jdbi looks up only the names in the SQL statement.
+For example, `select :id` accepts a binding for `id` and an extra binding for `name` even with the default setting.
 
 .2+| link:{jdbidocs}/core/statement/StatementExceptions.html[StatementExceptions^] | lengthLimit
     | int | `1024`
@@ -4534,8 +4551,7 @@ Because the preflight runs on the same connection as the main statement, scoped 
 The preflight runs during the main statement's setup, so it always executes inside the method's transaction when the method is annotated with link:{jdbidocs}/sqlobject/transaction/Transaction.html[@Transaction^], regardless of the order in which the two annotations are declared.
 When connection pooling is in use, prefer transaction-scoped settings (for example `SET LOCAL` in Postgres) together with `@Transaction`, so the setting does not leak to later users of the connection.
 
-NOTE: Jdbi normally rejects a statement when every one of its declared parameters goes unused.
-A preflight argument that the *main* statement does not also use is fine as long as the main statement declares at least one parameter of its own.
+NOTE: A preflight argument that the *main* statement does not also use is fine as long as the main statement declares at least one named parameter of its own.
 However, if the main statement declares no parameters at all but the method takes an argument used only by the preflight, annotate the method with link:{jdbidocs}/sqlobject/customizer/AllowUnusedBindings.html[@AllowUnusedBindings^] so the main statement does not fail on that preflight-only argument.
 
 === Using SQL Objects
@@ -8132,7 +8148,7 @@ qryAll.mapTo<Thing>().useSequence {
 }
 ----
 
-`mapTo<T>()` looks up the full type, including its type arguments, as `mapTo(object : GenericType<T>() {})` does.
+`mapTo<T>()` looks up the full type, including its type arguments.
 A mapper that is registered for a raw generic class, such as `Id::class.java`, does not apply to `mapTo<Id<User>>()`.
 To map every `Id<...>` type with one mapper, register a factory that compares the erased type:
 
@@ -8170,7 +8186,7 @@ registerColumnMapper(object : GenericType<List<A>>() {}) { rs, col, _ -> rs.getS
 For any other element type, such as an interface, an abstract, sealed, or open class, or an enum with constant bodies, the matching registration depends on the lookup:
 
 * For a primary constructor parameter, register `GenericType<List<A>>` without the annotation, or a mapper class.
-* For a `var` member property or a SqlObject method that maps a `List<A>`, register `GenericType<List<@JvmSuppressWildcards A>>`.
+* For a `var` member property, a SqlObject method that maps a `List<A>`, or `mapTo<List<A>>()`, register `GenericType<List<@JvmSuppressWildcards A>>`.
 * If you map the type in both places, register the mapper twice, once with each form.
 
 A registration that does not match does not always cause an error.
@@ -8265,11 +8281,15 @@ Then install the plugin into the link:{jdbidocs}/core/Jdbi.html[Jdbi^] instance:
 jdbi.installPlugin(KotlinSqlObjectPlugin());
 ----
 
-Parameter binding supports individual primitive types as well as Kotlin or JavaBean style objects as a parameter (referenced in binding as
-`:paramName.propertyName`).
-No annotations are needed.
+The plugin binds primitive values and properties of Kotlin objects by parameter name.
+For example, an `@SqlBatch` method with a `tablets: Collection<Tablet>` parameter can bind
+`:tablets.retailer.name` and `:tablets.retailer.address.street` for each tablet without binding annotations.
+Use link:{jdbidocs}/sqlobject/customizer/BindBean.html[@BindBean^] or link:{jdbidocs}/sqlobject/customizer/BindPojo.html[@BindPojo^] for Java objects.
 
-You can install this plugin via: `Jdbi.installPlugin(KotlinSqlObjectPlugin())`.
+When reading rows, use link:{jdbidocs}/core/mapper/Nested.html[@Nested^] on each nested constructor parameter.
+For example, `@param:Nested("retailer") val retailer: Retailer` maps the column `retailer_name` to `retailer.name`.
+If `Retailer` declares `@param:Nested("address") val address: Address`, the prefixes combine to map
+`retailer_address_street` to `retailer.address.street`.
 
 An example from the test class:
 
@@ -9375,7 +9395,7 @@ handle.createQuery("SELECT name FROM things WHERE name like '%:search%'")
 This query would try to select `where name like '%:search%'` _literally_, without binding any arguments.
 This is because JDBC drivers will not bind arguments _inside string literals_.
 
-It never gets that far, though -- this query will throw an exception, because we don't allow unused argument bindings by default.
+By default, Jdbi throws an exception here because the query has a binding for `search` but no parameters.
 
 The solution is to use SQL string concatenation:
 
@@ -10550,6 +10570,13 @@ For example, you would fill in `META-INF/native-image/<groupId>/<artifactId>/rea
   ]
 }
 ----
+
+To bind an object with `bindBean()` or `@BindBean`, register its class with `"allPublicMethods": true`.
+If the class is not known at build time, register a public interface that declares the getters instead.
+With `--exact-reachability-metadata`, also register the names that the Java bean `Introspector` looks up.
+For a type `com.example.Person`, these are `com.example.PersonBeanInfo` and `com.example.PersonCustomizer`, even if they do not exist.
+If the type is a class, register the same two names for each of its superclasses.
+Jdbi registers these names for `Object`, and registers `Map.Entry` completely.
 
 SQL objects that use the <<generator, code generator>> need no reachability metadata.
 The generator registers each implementation with the `ServiceLoader`, which native-image supports without configuration.

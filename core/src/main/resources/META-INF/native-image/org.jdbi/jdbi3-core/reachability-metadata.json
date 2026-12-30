@@ -1,5 +1,10 @@
 {
   "reflection": [
+    {"type":"java.lang.ObjectBeanInfo"},
+    {"type":"java.lang.ObjectCustomizer"},
+    {"type":"java.util.Map$Entry","allPublicMethods": true},
+    {"type":"java.util.Map$EntryBeanInfo"},
+    {"type":"java.util.Map$EntryCustomizer"},
     {"type":"org.jdbi.v3.meta.Legacy"},
     {"type":"org.jdbi.v3.core.Handles","methods":[{"name":"<init>"}]},
     {"type":"org.jdbi.v3.core.argument.Arguments","methods":[{"name":"<init>","parameterTypes":["org.jdbi.v3.core.config.ConfigRegistry"]}]},
