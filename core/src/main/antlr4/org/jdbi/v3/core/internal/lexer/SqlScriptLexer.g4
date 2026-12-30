@@ -14,7 +14,7 @@
 
 lexer grammar SqlScriptLexer;
 
-options { caseInsensitive = true; }
+options { caseInsensitive = true; superClass = JdbiLexer; }
 
 @members {
     private java.util.Map<Integer, Integer> nextDelimiter;

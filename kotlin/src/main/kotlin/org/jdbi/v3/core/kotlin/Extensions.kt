@@ -21,7 +21,7 @@ import org.jdbi.v3.core.config.Configurable
 import org.jdbi.v3.core.config.JdbiConfig
 import org.jdbi.v3.core.extension.ExtensionCallback
 import org.jdbi.v3.core.extension.ExtensionConsumer
-import org.jdbi.v3.core.generic.GenericType
+import org.jdbi.v3.core.generic.GenericTypes
 import org.jdbi.v3.core.kotlin.internal.CoroutineHandleScope
 import org.jdbi.v3.core.kotlin.internal.KotlinPropertyArguments
 import org.jdbi.v3.core.qualifier.Qualifier
@@ -35,7 +35,10 @@ import java.util.function.Consumer
 import kotlin.coroutines.CoroutineContext
 import kotlin.reflect.KAnnotatedElement
 import kotlin.reflect.KClass
+import kotlin.reflect.KType
 import kotlin.reflect.full.findAnnotation
+import kotlin.reflect.jvm.javaType
+import kotlin.reflect.typeOf
 
 private const val METADATA_FQ_NAME = "kotlin.Metadata"
 
@@ -61,7 +64,12 @@ fun <T : JdbiConfig<T>> StatementContext.getConfig(kClass: KClass<T>): T = this.
  * @param T The type to use for mapping, including its type arguments. To look up a generic class without type arguments,
  * use [mapTo] with a [KClass].
  */
-inline fun <reified T : Any> ResultBearing.mapTo(): ResultIterable<T> = this.mapTo(object : GenericType<T>() {})
+inline fun <reified T : Any> ResultBearing.mapTo(): ResultIterable<T> = this.mapToKType(typeOf<T>())
+
+// The Kotlin compiler loses T in an anonymous GenericType<T> when a reified caller uses it inside a lambda. typeOf keeps T.
+@PublishedApi
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Any> ResultBearing.mapToKType(type: KType): ResultIterable<T> = this.mapTo(GenericTypes.box(type.javaType)) as ResultIterable<T>
 
 /**
  * Map to a Kotlin class.
