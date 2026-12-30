@@ -38,8 +38,10 @@ import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.SetMultimap;
 import com.google.common.collect.TreeMultimap;
+import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.collector.JdbiCollectors;
 import org.jdbi.v3.core.generic.GenericType;
+import org.jdbi.v3.core.mapper.ColumnMappers;
 import org.jdbi.v3.testing.junit5.JdbiExtension;
 import org.jdbi.v3.testing.junit5.internal.JdbiExtensionInitializers;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,6 +66,21 @@ public class TestGuavaCollectors {
             .peek(i -> h2Extension.getSharedHandle().execute("insert into something(name, intValue) values (?, ?)", Integer.toString(i), i))
             .boxed()
             .toList();
+    }
+
+    @Test
+    public void immutableListMapperMatchesWildcard() {
+        var wildcard = new GenericType<ImmutableList<? extends CharSequence>>() {};
+        var exact = new GenericType<ImmutableList<CharSequence>>() {};
+        Jdbi withPlugin = Jdbi.create(h2Extension.getUrl()).installPlugin(new GuavaPlugin());
+        Jdbi withoutPlugin = Jdbi.create(h2Extension.getUrl());
+
+        for (Jdbi jdbi : new Jdbi[] {withPlugin, withoutPlugin}) {
+            jdbi.registerColumnMapper(wildcard, (rs, column, ctx) -> ImmutableList.of("sentinel"));
+        }
+
+        assertThat(withPlugin.getConfig(ColumnMappers.class).findFor(exact)).isPresent();
+        assertThat(withoutPlugin.getConfig(ColumnMappers.class).findFor(exact)).isEmpty();
     }
 
     @Test

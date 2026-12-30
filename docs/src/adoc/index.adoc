@@ -8163,19 +8163,9 @@ handle.registerRowMapper(
 
 ==== Registering mappers for generic types
 
-A mapper that is registered for a generic type matches only the type that Jdbi looks up for a constructor parameter, property, or method.
-This applies to a registration with a link:{jdbidocs}/core/generic/GenericType.html[GenericType^], and to a mapper class whose type Jdbi infers, such as `registerColumnMapper(ListOfAMapper())` or `@RegisterColumnMapper(ListOfAMapper::class)` for `class ListOfAMapper : ColumnMapper<List<A>>`.
-For the type argument of an `out` type parameter, such as the element type `A` of `List<A>` or the value type of `Map<K, V>`, the Kotlin compiler writes different Java types into the class file, depending on where the type is used:
-
-* As the type argument of a supertype, such as the anonymous `GenericType` subclass or `ColumnMapper<List<A>>`, the type is always `List<? extends A>`. With `GenericType<List<@JvmSuppressWildcards A>>`, the type is `List<A>`.
-* For a constructor or function parameter, the type is `List<A>` when `A` is a final class that is not an enum, and `List<? extends A>` otherwise.
-* For the type of a property, which Jdbi reads from its getter, or for a function return type, the type is always `List<A>`.
-
-The rules apply to each such type argument, so in `List<List<String>>` the element type is the interface `List<String>`.
-An argument of an invariant type parameter, such as the element type of `MutableList<A>`, never gets a wildcard.
-
-Jdbi treats `? extends A` as `A` when no type other than `A` extends `A`, such as a data class, `String`, an enum whose constants have no bodies, or an array of such a type or of a primitive type, such as `IntArray`.
-For such an element type, this registration works for every constructor parameter, property, and SqlObject method that maps a `List<A>`, such as a method with `@SingleValue`, with or without `@JvmSuppressWildcards`:
+The Kotlin compiler writes the type `List<A>` into the class file as `List<A>` or as `List<? extends A>`, depending on where the type is used.
+For a container, Jdbi accepts a mapper that is registered for either form.
+One registration works for every constructor parameter, property, SqlObject method, and `mapTo<List<A>>()` call that maps a `List<A>`:
 
 [source,kotlin]
 ----
@@ -8183,17 +8173,16 @@ For such an element type, this registration works for every constructor paramete
 registerColumnMapper(object : GenericType<List<A>>() {}) { rs, col, _ -> rs.getStringArrayIntoList(col, A::findById).filterNotNull() }
 ----
 
-For any other element type, such as an interface, an abstract, sealed, or open class, or an enum with constant bodies, the matching registration depends on the lookup:
+A container is a type that has a registered <<Collectors, collector>>, such as a collection, a `Map`, or an `Optional`.
+The Guava and Vavr plugins add the container types of these libraries.
 
-* For a primary constructor parameter, register `GenericType<List<A>>` without the annotation, or a mapper class.
-* For a `var` member property, a SqlObject method that maps a `List<A>`, or `mapTo<List<A>>()`, register `GenericType<List<@JvmSuppressWildcards A>>`.
-* If you map the type in both places, register the mapper twice, once with each form.
+IMPORTANT: A mapper for a container must return an immutable object, or a new one that accepts every `A`, because the caller owns the result and can modify it.
+
+For any other generic class with an `out` type parameter, such as `class Page<out T>`, register `GenericType<Page<@JvmSuppressWildcards A>>`.
+Without the annotation, the mapper does not match a property, a SqlObject method, or `mapTo<Page<A>>()` if `A` has subtypes, such as an interface or an open class.
 
 A registration that does not match does not always cause an error.
-Jdbi can use a different mapper instead, such as its built-in mapper for SQL arrays, and return a wrong value.
-
-Jdbi 3.55.0 and earlier match only identical types.
-With those versions, a data class or `String` element type needs the annotation for every lookup, and an enum element type obeys the rules for other element types.
+Jdbi can use a different mapper instead and return a wrong value.
 
 See https://youtrack.jetbrains.com/issue/KT-77120/Different-behavior-of-Java-wildcards-when-used-in-parameter-types-vs-arguments-of-supertypes[this bug report on the Kotlin issue tracker^] for a detailed explanation, and https://kotlinlang.org/docs/java-to-kotlin-interop.html#variant-generics[the Kotlin documentation on calling Kotlin from Java^] for an explanation how the annotation works.
 

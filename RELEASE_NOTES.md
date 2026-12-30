@@ -17,6 +17,13 @@
   `mapTo<Id<User>>()`. With `KotlinPlugin`, Jdbi can use its default Kotlin mapper instead, without an error. Register
   the mapper for the full type, or register a `RowMapperFactory` that compares the erased type. The extension is
   inline, so a caller gets the change when you recompile it
+- A mapper registered for a container of `A` now matches `List<A>` and `List<? extends A>` for every `A`, including an
+  interface or an open class. One Kotlin registration, such as `GenericType<List<A>>`, now works for constructor
+  parameters, properties, SqlObject methods, and `mapTo<List<A>>()`, without `@JvmSuppressWildcards`. A container is a
+  type that has a registered collector. For every type, a request for `? extends A` now also finds a mapper registered
+  for `A`, so `collectInto(GenericType<List<A>>)` in Kotlin uses the mapper of its element type. Behavior change: a registered
+  mapper can now apply where Jdbi used a built-in mapper or failed, and if you registered different mappers for the
+  two forms, the last one registered wins
 
 # 3.56.0
 

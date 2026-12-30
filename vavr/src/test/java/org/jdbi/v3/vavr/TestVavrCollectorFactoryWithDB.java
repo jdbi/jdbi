@@ -37,7 +37,9 @@ import io.vavr.collection.TreeMap;
 import io.vavr.collection.TreeMultimap;
 import io.vavr.collection.TreeSet;
 import io.vavr.collection.Vector;
+import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.generic.GenericType;
+import org.jdbi.v3.core.mapper.ColumnMappers;
 import org.jdbi.v3.core.result.ResultSetException;
 import org.jdbi.v3.sqlobject.SqlObjectPlugin;
 import org.jdbi.v3.testing.junit5.JdbiExtension;
@@ -63,6 +65,21 @@ public class TestVavrCollectorFactoryWithDB {
         for (Integer i : expected) {
             h2Extension.getSharedHandle().execute("insert into something(name, intValue) values (?, ?)", Integer.toString(i) + "asString", i);
         }
+    }
+
+    @Test
+    public void testMapperMatchesWildcard() {
+        var wildcard = new GenericType<Seq<? extends CharSequence>>() {};
+        var exact = new GenericType<Seq<CharSequence>>() {};
+        Jdbi withPlugin = Jdbi.create(h2Extension.getUrl()).installPlugin(new VavrPlugin());
+        Jdbi withoutPlugin = Jdbi.create(h2Extension.getUrl());
+
+        for (Jdbi jdbi : new Jdbi[] {withPlugin, withoutPlugin}) {
+            jdbi.registerColumnMapper(wildcard, (rs, column, ctx) -> List.of("sentinel"));
+        }
+
+        assertThat(withPlugin.getConfig(ColumnMappers.class).findFor(exact)).isPresent();
+        assertThat(withoutPlugin.getConfig(ColumnMappers.class).findFor(exact)).isEmpty();
     }
 
     @Test

@@ -15,7 +15,7 @@ package org.jdbi.v3.core.mapper;
 
 import java.lang.reflect.Type;
 import java.util.Optional;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.internal.RedundantWildcards;
@@ -53,8 +53,10 @@ public interface QualifiedColumnMapperFactory {
 
     /**
      * Create a QualifiedColumnMapperFactory from a given {@link ColumnMapper} that matches
-     * a single {@link QualifiedType}. A wildcard {@code ? extends B}, where no type other than {@code B} extends {@code B},
-     * matches {@code B}, so {@code List<? extends String>} matches {@code List<String>}.
+     * a single {@link QualifiedType}. A requested {@code ? extends B} also matches {@code B}. In the type arguments of a
+     * container, which is a type that has a {@link org.jdbi.v3.core.collector.CollectorFactory}, the two match in both
+     * directions, so {@code List<? extends B>} matches {@code List<B>}. A mapper for a container must return
+     * an immutable object, or a new one that accepts every {@code B}, because the caller owns the result.
      *
      * @param type the mapped type
      * @param mapper the mapper
@@ -62,9 +64,9 @@ public interface QualifiedColumnMapperFactory {
      * @return A {@link QualifiedColumnMapperFactory}
      */
     static <T> QualifiedColumnMapperFactory of(QualifiedType<T> type, ColumnMapper<T> mapper) {
-        Predicate<Type> matches = RedundantWildcards.matcher(type.getType());
+        BiPredicate<Type, ConfigRegistry> matches = RedundantWildcards.matcher(type.getType());
         // QualifiedType#equals does not synthesize qualifier annotations, unlike getQualifiers()
-        return (t, config) -> type.equals(t.mapType(ignored -> type.getType())) && matches.test(t.getType())
+        return (t, config) -> type.equals(t.mapType(ignored -> type.getType())) && matches.test(t.getType(), config)
             ? Optional.of(mapper)
             : Optional.empty();
     }

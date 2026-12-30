@@ -117,14 +117,14 @@ public class TestRegisteredMappers {
     }
 
     @Test
-    public void registerColumnMapperKeepsOpenWildcard() {
+    public void registerColumnMapperMatchesOpenWildcardOfContainer() {
         Jdbi db = h2Extension.getJdbi();
 
         ColumnMapper<List<? extends CharSequence>> mapper = (rs, col, ctx) -> Arrays.asList(rs.getString(col).split(","));
         db.registerColumnMapper(new GenericType<List<? extends CharSequence>>() {}, mapper);
 
         assertThat(db.getConfig(ColumnMappers.class).findFor(new GenericType<List<? extends CharSequence>>() {})).contains(mapper);
-        assertThat(db.getConfig(ColumnMappers.class).findFor(new GenericType<List<CharSequence>>() {})).isNotEqualTo(Optional.of(mapper));
+        assertThat(db.getConfig(ColumnMappers.class).findFor(new GenericType<List<CharSequence>>() {})).isEqualTo(Optional.of(mapper));
     }
 
     static class WildcardListColumnMapper implements ColumnMapper<List<? extends String>> {

@@ -15,7 +15,7 @@ package org.jdbi.v3.core.mapper;
 
 import java.lang.reflect.Type;
 import java.util.Optional;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.internal.RedundantWildcards;
@@ -37,8 +37,10 @@ public interface RowMapperFactory {
 
     /**
      * Create a RowMapperFactory from a given {@link RowMapper} that matches
-     * a {@link Type}. A wildcard {@code ? extends B}, where no type other than {@code B} extends {@code B},
-     * matches {@code B}, so {@code List<? extends String>} matches {@code List<String>}.
+     * a {@link Type}. A requested {@code ? extends B} also matches {@code B}. In the type arguments of a
+     * container, which is a type that has a {@link org.jdbi.v3.core.collector.CollectorFactory}, the two match in both
+     * directions, so {@code List<? extends B>} matches {@code List<B>}. A mapper for a container must return
+     * an immutable object, or a new one that accepts every {@code B}, because the caller owns the result.
      *
      * @param type the type to match.
      * @param mapper the mapper to return
@@ -46,8 +48,8 @@ public interface RowMapperFactory {
      * @return the factory
      */
     static RowMapperFactory of(Type type, RowMapper<?> mapper) {
-        Predicate<Type> matches = RedundantWildcards.matcher(type);
-        return (t, ctx) -> matches.test(t)
+        BiPredicate<Type, ConfigRegistry> matches = RedundantWildcards.matcher(type);
+        return (t, config) -> matches.test(t, config)
                 ? Optional.of(mapper)
                 : Optional.empty();
     }

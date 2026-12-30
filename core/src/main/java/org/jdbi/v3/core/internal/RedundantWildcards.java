@@ -18,12 +18,22 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.WildcardType;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import java.util.stream.Stream;
 
+import org.jdbi.v3.core.collector.JdbiCollectors;
+import org.jdbi.v3.core.config.ConfigRegistry;
+
 /**
- * Compares types while ignoring each wildcard {@code ? extends B} whose bound {@code B} has no proper subtypes, so that
- * {@code List<? extends String>} and {@code List<String>} are equivalent. Both types admit exactly the same values.
+ * Matches the type of a registered mapper to a requested type when they differ only by wildcards {@code ? extends B}.
+ * <p>
+ * A requested {@code ? extends B} accepts a registered {@code B}, because every {@code B} is a valid result. The type
+ * arguments of a requested container also accept a registered {@code ? extends B} for {@code B}, because the caller owns
+ * the container. A container is a type that has a collector. Other types, such as {@code Consumer<B>}, and the
+ * containers inside them match only in the first direction.
+ * <p>
+ * A wildcard whose bound {@code B} has no proper subtypes is ignored everywhere, so that {@code List<? extends String>}
+ * and {@code List<String>} are equivalent. Both types admit exactly the same values.
  * <p>
  * A bound has no proper subtypes when it is a final class, an array of primitives or of such a type, or a parameterized
  * final class whose type arguments and owner type arguments contain no other wildcard.
@@ -39,13 +49,53 @@ public final class RedundantWildcards {
     }
 
     /**
-     * Returns a predicate that tests whether a type is equivalent to {@code type}.
+     * Returns a predicate that tests whether a mapper registered for {@code registered} can map to a requested type.
      *
-     * @param type the type to match
-     * @return the predicate
+     * @param registered the type that the mapper is registered for
+     * @return the predicate of the requested type and the configuration that defines the containers
      */
-    public static Predicate<Type> matcher(Type type) {
-        return candidate -> equivalent(type, candidate);
+    public static BiPredicate<Type, ConfigRegistry> matcher(Type registered) {
+        return (requested, config) -> satisfies(requested, registered, true, config);
+    }
+
+    private static boolean satisfies(Type requested, Type registered, boolean owned, ConfigRegistry config) {
+        if (equivalent(requested, registered)) {
+            return true;
+        }
+        if (isExtends(requested)) {
+            return satisfies(upperBound(requested), upperBound(registered), owned, config);
+        }
+        if (requested instanceof GenericArrayType q && registered instanceof GenericArrayType r) {
+            return satisfies(q.getGenericComponentType(), r.getGenericComponentType(), owned, config);
+        }
+        return requested instanceof ParameterizedType q
+            && registered instanceof ParameterizedType r
+            && q.getRawType().equals(r.getRawType())
+            && equivalentOrBothNull(q.getOwnerType(), r.getOwnerType())
+            && argumentsSatisfy(q, r, owned, config);
+    }
+
+    private static boolean argumentsSatisfy(ParameterizedType requested, ParameterizedType registered, boolean owned, ConfigRegistry config) {
+        boolean container = owned && config.get(JdbiCollectors.class).findFor(requested).isPresent();
+        Type[] q = requested.getActualTypeArguments();
+        Type[] r = registered.getActualTypeArguments();
+        for (int i = 0; i < q.length; i++) {
+            boolean satisfied = container || isExtends(q[i])
+                ? satisfies(q[i], upperBound(r[i]), container, config)
+                : equivalent(q[i], r[i]);
+            if (!satisfied) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isExtends(Type type) {
+        return type instanceof WildcardType wildcard && wildcard.getLowerBounds().length == 0 && wildcard.getUpperBounds().length == 1;
+    }
+
+    private static Type upperBound(Type type) {
+        return isExtends(type) ? ((WildcardType) type).getUpperBounds()[0] : type;
     }
 
     static boolean equivalent(Type a, Type b) {
@@ -90,8 +140,7 @@ public final class RedundantWildcards {
     }
 
     private static boolean isRedundant(WildcardType wildcard) {
-        Type[] upperBounds = wildcard.getUpperBounds();
-        return wildcard.getLowerBounds().length == 0 && upperBounds.length == 1 && hasNoProperSubtypes(upperBounds[0]);
+        return isExtends(wildcard) && hasNoProperSubtypes(upperBound(wildcard));
     }
 
     private static boolean hasNoProperSubtypes(Type type) {

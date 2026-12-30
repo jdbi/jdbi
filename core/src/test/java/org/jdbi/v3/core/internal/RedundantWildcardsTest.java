@@ -18,7 +18,13 @@ import java.lang.reflect.Type;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.Collector;
+import java.util.stream.Collectors;
 
+import org.jdbi.v3.core.collector.JdbiCollectors;
+import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.generic.GenericType;
 import org.junit.jupiter.api.Test;
 
@@ -200,15 +206,88 @@ public class RedundantWildcardsTest {
 
     @Test
     public void testMatcher() {
-        assertThat(RedundantWildcards.matcher(new GenericType<List<? extends String>>() {}.getType()))
-            .accepts(new GenericType<List<String>>() {}.getType(), new GenericType<List<? extends String>>() {}.getType())
-            .rejects(new GenericType<List<CharSequence>>() {}.getType(), List.class);
+        Type listOfWildcardString = new GenericType<List<? extends String>>() {}.getType();
+        assertMatches(listOfWildcardString, new GenericType<List<String>>() {}.getType());
+        assertMatches(listOfWildcardString, listOfWildcardString);
+        assertNoMatch(listOfWildcardString, new GenericType<List<CharSequence>>() {}.getType());
+        assertNoMatch(listOfWildcardString, List.class);
         Type wildcardString = ((ParameterizedType) new GenericType<List<? extends String>>() {}.getType()).getActualTypeArguments()[0];
         Type wildcardCharSequence = ((ParameterizedType) new GenericType<List<? extends CharSequence>>() {}.getType()).getActualTypeArguments()[0];
-        assertThat(RedundantWildcards.matcher(String.class))
-            .accepts(String.class, wildcardString)
-            .rejects(CharSequence.class, new GenericType<List<String>>() {}.getType());
-        assertThat(RedundantWildcards.matcher(CharSequence.class)).rejects(wildcardCharSequence);
+        assertMatches(String.class, String.class);
+        assertMatches(String.class, wildcardString);
+        assertNoMatch(String.class, CharSequence.class);
+        assertNoMatch(String.class, wildcardCharSequence);
+        assertNoMatch(String.class, new GenericType<List<String>>() {}.getType());
+        assertMatches(CharSequence.class, wildcardCharSequence);
+    }
+
+    @Test
+    public void testMatcherOfContainer() {
+        assertMatchesBothWays(new GenericType<List<? extends CharSequence>>() {}, new GenericType<List<CharSequence>>() {});
+        assertMatchesBothWays(new GenericType<Optional<? extends CharSequence>>() {}, new GenericType<Optional<CharSequence>>() {});
+        assertMatchesBothWays(new GenericType<Map<? extends Number, ? extends CharSequence>>() {}, new GenericType<Map<Number, CharSequence>>() {});
+        assertMatchesBothWays(new GenericType<List<?>>() {}, new GenericType<List<Object>>() {});
+        assertMatchesBothWays(new GenericType<List<? extends CharSequence>[]>() {}, new GenericType<List<CharSequence>[]>() {});
+        assertMatchesBothWays(
+            new GenericType<List<? extends List<? extends CharSequence>>>() {},
+            new GenericType<List<List<CharSequence>>>() {});
+    }
+
+    @Test
+    public void testMatcherOfContainerWithOtherElementType() {
+        assertNoMatch(new GenericType<List<Integer>>() {}.getType(), new GenericType<List<? extends Number>>() {}.getType());
+        assertNoMatch(new GenericType<List<? extends Integer>>() {}.getType(), new GenericType<List<Number>>() {}.getType());
+        assertNoMatch(new GenericType<List<? super Number>>() {}.getType(), new GenericType<List<Number>>() {}.getType());
+        assertNoMatch(new GenericType<List<Number>>() {}.getType(), new GenericType<List<? super Number>>() {}.getType());
+    }
+
+    @Test
+    public void testMatcherOfOtherType() {
+        Type wildcard = new GenericType<Consumer<? extends CharSequence>>() {}.getType();
+        Type exact = new GenericType<Consumer<CharSequence>>() {}.getType();
+        assertMatches(exact, wildcard);
+        assertNoMatch(wildcard, exact);
+
+        Type listOfWildcard = new GenericType<List<Consumer<? extends CharSequence>>>() {}.getType();
+        Type listOfExact = new GenericType<List<Consumer<CharSequence>>>() {}.getType();
+        assertNoMatch(listOfWildcard, listOfExact);
+
+        Type consumerOfWildcardList = new GenericType<Consumer<List<? extends CharSequence>>>() {}.getType();
+        Type consumerOfList = new GenericType<Consumer<List<CharSequence>>>() {}.getType();
+        assertNoMatch(consumerOfWildcardList, consumerOfList);
+        assertNoMatch(consumerOfList, consumerOfWildcardList);
+    }
+
+    @Test
+    public void testMatcherOfContainerInsideOtherType() {
+        Type registered = new GenericType<Supplier<List<? extends CharSequence>>>() {}.getType();
+        assertNoMatch(registered, new GenericType<Supplier<List<CharSequence>>>() {}.getType());
+        assertNoMatch(registered, new GenericType<Supplier<? extends List<CharSequence>>>() {}.getType());
+    }
+
+    @Test
+    public void testMatcherOfContainerWithUnknownElementType() {
+        ConfigRegistry config = new ConfigRegistry();
+        Collector<Map.Entry<String, CharSequence>, ?, Map<String, CharSequence>> collector = Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue);
+        config.get(JdbiCollectors.class).registerCollector(Map.class, collector);
+        Type registered = new GenericType<Map<String, ? extends CharSequence>>() {}.getType();
+        Type requested = new GenericType<Map<String, CharSequence>>() {}.getType();
+
+        assertThat(config.get(JdbiCollectors.class).findElementTypeFor(requested)).isEmpty();
+        assertThat(RedundantWildcards.matcher(registered).test(requested, config)).isTrue();
+    }
+
+    private static void assertMatchesBothWays(GenericType<?> a, GenericType<?> b) {
+        assertMatches(a.getType(), b.getType());
+        assertMatches(b.getType(), a.getType());
+    }
+
+    private static void assertMatches(Type registered, Type requested) {
+        assertThat(RedundantWildcards.matcher(registered).test(requested, new ConfigRegistry())).isTrue();
+    }
+
+    private static void assertNoMatch(Type registered, Type requested) {
+        assertThat(RedundantWildcards.matcher(registered).test(requested, new ConfigRegistry())).isFalse();
     }
 
     private static void assertEquivalent(GenericType<?> a, GenericType<?> b) {
