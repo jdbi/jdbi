@@ -13,14 +13,19 @@
  */
 package org.jdbi.v3.core.mapper;
 
+/**
+ * Configures the columns that map entry keys and values are loaded from. The implementing class describes how keys and
+ * values are loaded if a column is unset.
+ *
+ * @param <This> the type of the config object
+ */
 public interface MapEntryConfig<This> {
 
     String getKeyColumn();
 
     /**
      * Sets the column that map entry keys are loaded from. If set, keys will be loaded from the given column, using the {@link ColumnMapper} registered
-     * for the key type. If unset, keys will be loaded using the {@link RowMapper} registered for the key type, from whichever columns that row mapper
-     * uses.
+     * for the key type.
      *
      * @param keyColumn the key column name. not null
      * @return this config object, for call chaining
@@ -31,8 +36,7 @@ public interface MapEntryConfig<This> {
 
     /**
      * Sets the column that map entry values are loaded from. If set, values will be loaded from the given column, using the {@link ColumnMapper}
-     * registered for the value type. If unset, values will be loaded using the {@link RowMapper} registered for the value type, from whichever columns
-     * that row mapper uses.
+     * registered for the value type.
      *
      * @param valueColumn the value column name. not null
      * @return this config object, for call chaining

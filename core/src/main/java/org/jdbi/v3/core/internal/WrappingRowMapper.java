@@ -36,6 +36,11 @@ public record WrappingRowMapper<S, T>(RowMapper<S> mapper, Function<? super S, ?
     }
 
     @Override
+    public RowMapper<T> specialize(ResultSet rs, StatementContext ctx) throws SQLException {
+        return new WrappingRowMapper<>(mapper.specialize(rs, ctx), wrapper);
+    }
+
+    @Override
     public List<RowMapper<?>> componentMappers() {
         return List.of(mapper);
     }

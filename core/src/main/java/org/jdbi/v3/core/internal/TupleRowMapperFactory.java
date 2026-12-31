@@ -16,10 +16,13 @@ package org.jdbi.v3.core.internal;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.WildcardType;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -36,9 +39,12 @@ import org.jdbi.v3.core.mapper.SingleColumnMapper;
 /**
  * Maps a row to a tuple: a generic type whose type arguments are, in order, the types of its elements.
  * <p>
- * An element with a {@link #columnName column name} uses the column mapper of its type for that column. Without any
- * column name, a tuple that {@link #mapsByPosition() maps by position} reads each element that has a column mapper from
- * the column at the position of the element. All other elements use the row mapper of their type.
+ * An element with a {@link #columnName column name} uses the column mapper of its type for that column. All other
+ * elements of such a tuple use the row mapper of their type.
+ * <p>
+ * If no element has a column name, and each element has a row mapper, the elements use their row mappers. If each element
+ * also has a column mapper, {@link #prefersRowMappers()} selects the mappers. In all other cases, each element that has
+ * a column mapper uses the column at its position, and the other elements use their row mappers.
  * <p>
  * A row mapper can read any number of columns, so the position of an element after a row-mapped element does not identify
  * a column. Such an element needs a column name or a row mapper.
@@ -79,13 +85,12 @@ public abstract class TupleRowMapperFactory implements RowMapperFactory {
     }
 
     /**
-     * Returns whether an element without a column name can use the column at its position.
+     * Returns whether a tuple without column names uses row mappers if each element has both a row mapper and a column
+     * mapper.
      *
-     * @return true to map by position
+     * @return true to use the row mappers, false to use the column mappers
      */
-    protected boolean mapsByPosition() {
-        return true;
-    }
+    protected abstract boolean prefersRowMappers();
 
     /**
      * Creates the exception for an element that no mapper applies to.
@@ -96,10 +101,7 @@ public abstract class TupleRowMapperFactory implements RowMapperFactory {
      * @param columnName the configured column name of the element, or null
      * @return the exception
      */
-    protected NoSuchMapperException unmappable(Type tupleType, Type elementType, int index, String columnName) {
-        return new NoSuchMapperException("Cannot map element %d of '%s'. Register a row mapper for '%s', or register a column mapper for it and put the element before all elements that use a row mapper."
-            .formatted(index + 1, tupleType.getTypeName(), elementType.getTypeName()));
-    }
+    protected abstract NoSuchMapperException unmappable(Type tupleType, Type elementType, int index, String columnName);
 
     @Override
     public final Optional<RowMapper<?>> build(Type type, ConfigRegistry config) {
@@ -114,23 +116,38 @@ public abstract class TupleRowMapperFactory implements RowMapperFactory {
             .mapToObj(i -> columnName(config, i, elementTypes.size()))
             .toArray(String[]::new);
 
-        boolean byPosition = mapsByPosition() && Stream.of(columnNames).allMatch(Objects::isNull);
+        Map<Type, Optional<RowMapper<?>>> rowMappers = new HashMap<>();
+        Function<Type, Optional<RowMapper<?>>> rowMapperFor = elementType -> rowMappers.computeIfAbsent(elementType, config.get(RowMappers.class)::findFor);
+
+        boolean byPosition = Stream.of(columnNames).allMatch(Objects::isNull) && mapsByPosition(elementTypes, config.get(ColumnMappers.class)::findFor, rowMapperFor);
         boolean firstColumnUsed = false;
         RowMapper<?>[] mappers = new RowMapper<?>[columnNames.length];
         for (int i = 0; i < mappers.length; i++) {
             Type elementType = elementTypes.get(i);
-            Optional<RowMapper<?>> mapper;
+            Optional<RowMapper<?>> mapper = Optional.empty();
+            NoSuchMapperException columnFailure = null;
             if (columnNames[i] != null) {
                 mapper = namedColumn(elementType, columnNames[i], config);
             } else {
-                mapper = byPosition ? positionalColumn(elementType, i + 1, config) : Optional.empty();
+                if (byPosition) {
+                    try {
+                        mapper = positionalColumn(elementType, i + 1, config);
+                    } catch (NoSuchMapperException e) {
+                        // the factory for Optional<T> throws if T has no column mapper, but T can have a row mapper
+                        columnFailure = e;
+                    }
+                }
                 if (mapper.isEmpty()) {
                     byPosition = false;
-                    mapper = config.get(RowMappers.class).findFor(elementType);
+                    mapper = rowMapperFor.apply(elementType);
                 }
             }
             if (mapper.isEmpty()) {
-                throw unmappable(type, elementType, i, columnNames[i]);
+                NoSuchMapperException failure = unmappable(type, elementType, i, columnNames[i]);
+                if (columnFailure != null) {
+                    failure.initCause(columnFailure);
+                }
+                throw failure;
             }
             mappers[i] = mapper.get();
             if (readsByPosition(mappers[i])) {
@@ -154,6 +171,19 @@ public abstract class TupleRowMapperFactory implements RowMapperFactory {
         return type;
     }
 
+    private boolean mapsByPosition(List<Type> elementTypes, Function<Type, Optional<ColumnMapper<?>>> columnMapperFor, Function<Type, Optional<RowMapper<?>>> rowMapperFor) {
+        return !prefersRowMappers() && allHaveMapper(elementTypes, columnMapperFor)
+            || !allHaveMapper(elementTypes, rowMapperFor);
+    }
+
+    private static boolean allHaveMapper(List<Type> types, Function<Type, ? extends Optional<?>> mapperFor) {
+        try {
+            return types.stream().map(mapperFor).allMatch(Optional::isPresent);
+        } catch (NoSuchMapperException e) {
+            return false;
+        }
+    }
+
     private static boolean readsByPosition(RowMapper<?> mapper) {
         return mapper instanceof PositionalColumnMapper
             || mapper instanceof CompositeRowMapper<?> composite && composite.componentMappers().stream().anyMatch(TupleRowMapperFactory::readsByPosition);
@@ -164,12 +194,7 @@ public abstract class TupleRowMapperFactory implements RowMapperFactory {
     }
 
     private static Optional<RowMapper<?>> positionalColumn(Type type, int columnNumber, ConfigRegistry config) {
-        try {
-            return config.get(ColumnMappers.class).findFor(type).map(mapper -> new PositionalColumnMapper<>(mapper, columnNumber));
-        } catch (NoSuchMapperException e) {
-            // the factory for Optional<T> throws if T has no column mapper, but T can have a row mapper
-            return Optional.empty();
-        }
+        return config.get(ColumnMappers.class).findFor(type).map(mapper -> new PositionalColumnMapper<>(mapper, columnNumber));
     }
 
     private static final class PositionalColumnMapper<T> extends SingleColumnMapper<T> {

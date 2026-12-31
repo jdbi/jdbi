@@ -135,6 +135,16 @@ public class TestVavrMapCollectorWithDB {
     }
 
     @Test
+    public void testMapCollectorWithoutKeyColumnUsesFirstColumn() {
+        Map<Integer, User> map = h2Extension.getSharedHandle()
+            .createQuery("select 7 id, 'alice' name")
+            .registerRowMapper(ConstructorMapper.factory(User.class))
+            .collectInto(new GenericType<Map<Integer, User>>() {});
+
+        assertThat(map).containsOnly(Tuple.of(7, new User(7, "alice")));
+    }
+
+    @Test
     @SuppressWarnings("deprecation")
     public void testNonUniqueIndexWithMultimap() {
         Handle h = h2Extension.getSharedHandle();

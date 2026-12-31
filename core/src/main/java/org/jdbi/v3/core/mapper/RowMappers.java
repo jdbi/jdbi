@@ -24,6 +24,7 @@ import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.config.JdbiConfig;
 import org.jdbi.v3.core.generic.GenericType;
 import org.jdbi.v3.core.interceptor.JdbiInterceptionChainHolder;
+import org.jdbi.v3.core.internal.CompositeRowMapper;
 import org.jdbi.v3.core.internal.CopyOnWriteHashMap;
 import org.jdbi.v3.core.internal.PrefixedMapperKey;
 import org.jdbi.v3.core.mapper.reflect.internal.PojoMapperFactory;
@@ -178,7 +179,9 @@ public class RowMappers implements JdbiConfig<RowMappers> {
             RowMapper<?> mapper = maybeMapper.orElse(null);
             if (mapper != null) {
                 mapper.init(registry);
-                cache.put(type, maybeMapper);
+                if (isCacheable(mapper)) {
+                    cache.put(type, maybeMapper);
+                }
                 return maybeMapper;
             }
         }
@@ -223,13 +226,22 @@ public class RowMappers implements JdbiConfig<RowMappers> {
             RowMapper<?> mapper = maybeMapper.orElse(null);
             if (mapper != null && declaresPrefix(mapper, prefix)) {
                 mapper.init(registry);
-                prefixedCache.put(key, maybeMapper);
+                if (isCacheable(mapper)) {
+                    prefixedCache.put(key, maybeMapper);
+                }
                 return maybeMapper;
             }
         }
 
         prefixedCache.put(key, Optional.empty());
         return Optional.empty();
+    }
+
+    /**
+     * The mapper of a tuple depends on column names in the configuration, which can change after the lookup.
+     */
+    private static boolean isCacheable(RowMapper<?> mapper) {
+        return !(mapper instanceof CompositeRowMapper);
     }
 
     private static boolean declaresPrefix(RowMapper<?> mapper, String prefix) {

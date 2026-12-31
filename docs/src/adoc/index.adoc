@@ -2934,6 +2934,14 @@ Set both the key and value column names to gather a two-column query into a map 
 include::{coreexampledir}/MapEntryMapperTest.java[tags=keyValue]
 ----
 
+[#mapentry-position]
+If you set neither column name, and the key or value type has no row mapper, Jdbi maps by position.
+It reads a key type that has a column mapper from the first column.
+If the key comes from the first column, a value type that has a column mapper comes from the second column.
+In all other cases, a key or value without a column name needs a row mapper.
+
+NOTE: Set the key column name when you use `select *`. Without it, a key of the wrong column does not always cause an error.
+
 All the above examples assume a one-to-one key/value relationship.
 What if there is a one-to-many relationship?
 
@@ -5620,6 +5628,8 @@ Set both the key and value column names to gather a two-column query into a map 
 ----
 include::{sqlobjectexampledir}/TestReturningMap.java[tags=keyValue]
 ----
+
+Without these annotations, Jdbi can <<mapentry-position,map the key and value by position>>.
 
 All the examples above assume a one-to-one key/value relationship.
 
@@ -9293,6 +9303,7 @@ handle.createQuery("SELECT middle_name FROM users") // nulls incoming!
 
 The plugin will obey configured key and value columns for `Map<K, T>`
 and `Multimap<K, T>` return types.
+Without them, the plugin maps the key and value as the elements of a `Tuple2`.
 In the next example we will key users by their name, which is not necessarily unique.
 
 [source,java,indent=0]
@@ -9345,8 +9356,9 @@ Bear in mind:
 
 * The configuration of the columns is 1-based, since they reflect the tuples' values (which you would query by e.g. `._1`).
 * If you configure a column for any element, configure one for each element that has no row mapper.
-* A type that has both a column mapper and a row mapper uses its column mapper, unless it follows an element that uses a row mapper.
-* A nested tuple maps by position from the first column, so it cannot follow an element that maps by position.
+* Without configuration, a tuple uses only column mappers if all its types have one, or else only row mappers if all its types have one.
+* Without configuration, in a tuple that mixes both, a type that has a column mapper and a row mapper uses its column mapper, unless it follows an element that uses a row mapper.
+* A nested tuple that maps by position starts at the first column, so it cannot follow an element that maps by position.
 
 == Cookbook
 

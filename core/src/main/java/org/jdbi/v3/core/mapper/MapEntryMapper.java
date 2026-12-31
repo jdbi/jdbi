@@ -84,8 +84,8 @@ public class MapEntryMapper<K, V> implements RowMapper<Map.Entry<K, V>> {
         }
 
         @Override
-        protected boolean mapsByPosition() {
-            return false;
+        protected boolean prefersRowMappers() {
+            return true;
         }
 
         @Override

@@ -17,6 +17,14 @@ import org.jdbi.v3.core.config.JdbiConfig;
 
 /**
  * Configuration class for MapEntryMapper.
+ * <p>
+ * If only one column is set, the other element is loaded using the {@link RowMapper} registered for its type, from
+ * whichever columns that row mapper uses.
+ * <p>
+ * If neither column is set, and the key or value type has no {@link RowMapper}, a key type that has a {@link ColumnMapper}
+ * is loaded from the first column. If the key comes from the first column, a value type that has a {@link ColumnMapper} is
+ * loaded from the second column.
+ * In all other cases, an element without a column is loaded using the {@link RowMapper} registered for its type.
  */
 public class MapEntryMappers implements JdbiConfig<MapEntryMappers>, MapEntryConfig<MapEntryMappers> {
     public MapEntryMappers() {}
@@ -36,8 +44,7 @@ public class MapEntryMappers implements JdbiConfig<MapEntryMappers>, MapEntryCon
 
     /**
      * Sets the column that map entry keys are loaded from. If set, keys will be loaded from the given column, using the {@link ColumnMapper} registered
-     * for the key type. If unset, keys will be loaded using the {@link RowMapper} registered for the key type, from whichever columns that row mapper
-     * uses.
+     * for the key type. {@link MapEntryMappers} describes how keys are loaded if this is unset.
      *
      * @param keyColumn the key column name.
      * @return this config object, for call chaining
@@ -55,8 +62,7 @@ public class MapEntryMappers implements JdbiConfig<MapEntryMappers>, MapEntryCon
 
     /**
      * Sets the column that map entry values are loaded from. If set, values will be loaded from the given column, using the {@link ColumnMapper}
-     * registered for the value type. If unset, values will be loaded using the {@link RowMapper} registered for the value type, from whichever columns
-     * that row mapper uses.
+     * registered for the value type. {@link MapEntryMappers} describes how values are loaded if this is unset.
      *
      * @param valueColumn the value column name.
      * @return this config object, for call chaining

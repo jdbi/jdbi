@@ -22,6 +22,10 @@ import org.jdbi.v3.core.mapper.MapEntryMappers;
 /**
  * Mappers similar to {@link org.jdbi.v3.core.mapper.MapEntryMappers} but map entries in vavr are in fact
  * of type {@link io.vavr.Tuple2}.
+ * <p>
+ * If a column is set, each element without a column uses the row mapper of its type. If no column is set, a tuple uses
+ * only column mappers if all its types have one, or else only row mappers if all its types have one. In all other
+ * cases, the elements before the first one that needs a row mapper use the column at their position.
  */
 public class TupleMappers implements JdbiConfig<TupleMappers>, MapEntryConfig<TupleMappers> {
 

@@ -13,6 +13,7 @@
  */
 package org.jdbi.v3.core.internal;
 
+import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.util.List;
@@ -23,8 +24,11 @@ import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.generic.GenericType;
 import org.jdbi.v3.core.junit5.H2DatabaseExtension;
+import org.jdbi.v3.core.mapper.ColumnMapperFactory;
 import org.jdbi.v3.core.mapper.NoSuchMapperException;
 import org.jdbi.v3.core.mapper.RowMapper;
+import org.jdbi.v3.core.mapper.RowMapperFactory;
+import org.jdbi.v3.core.mapper.RowMappers;
 import org.jdbi.v3.core.statement.StatementContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,8 +73,7 @@ public class TupleRowMapperFactoryTest {
     public void rejectsColumnAfterRowMapper() {
         assertThatThrownBy(() -> map("select 3 id, 'c' name, 'd'", new GenericType<Triple<Thing, String, String>>() {}))
             .isInstanceOf(NoSuchMapperException.class)
-            .hasMessageContaining("Cannot map element 2 of")
-            .hasMessageContaining("Register a row mapper for 'java.lang.String'");
+            .hasMessage("Cannot map element 2, java.lang.String");
     }
 
     @Test
@@ -79,6 +82,121 @@ public class TupleRowMapperFactoryTest {
 
         assertThat(map("select 1 id, 'c' name, 5 amount", new GenericType<Triple<Integer, Thing, BigDecimal>>() {}))
             .isEqualTo(new Triple<>(1, new Thing(1, "c"), new BigDecimal(5)));
+    }
+
+    @Test
+    public void usesColumnMapperBeforeRowMapper() {
+        handle.registerRowMapper(BigDecimal.class, (rs, ctx) -> rs.getBigDecimal("amount"));
+
+        assertThat(map("select 1, 2, 3 id, 'c' name, 5 amount", new GenericType<Triple<BigDecimal, Integer, Thing>>() {}))
+            .isEqualTo(new Triple<>(new BigDecimal(1), 2, new Thing(3, "c")));
+    }
+
+    @Test
+    public void mapEntryMapsColumnsByPosition() {
+        assertThat(map("select 'a', 2", new GenericType<Map.Entry<String, Integer>>() {}))
+            .isEqualTo(Map.entry("a", 2));
+    }
+
+    @Test
+    public void mapEntryMapsKeyByPositionBeforeRowMapper() {
+        assertThat(map("select 3 id, 'c' name", new GenericType<Map.Entry<Integer, Thing>>() {}))
+            .isEqualTo(Map.entry(3, new Thing(3, "c")));
+    }
+
+    @Test
+    public void mapEntryUsesRowMappersIfAllElementsHaveOne() {
+        handle.registerRowMapper(BigDecimal.class, (rs, ctx) -> rs.getBigDecimal("amount"));
+
+        assertThat(map("select 3 id, 'c' name, 5 amount", new GenericType<Map.Entry<BigDecimal, Thing>>() {}))
+            .isEqualTo(Map.entry(new BigDecimal(5), new Thing(3, "c")));
+        assertThat(map("select 1, 2, 5 amount", new GenericType<Map.Entry<BigDecimal, BigDecimal>>() {}))
+            .isEqualTo(Map.entry(new BigDecimal(5), new BigDecimal(5)));
+    }
+
+    @Test
+    public void usesRowMappersIfAllElementsHaveOne() {
+        handle.registerRowMapper(BigDecimal.class, (rs, ctx) -> rs.getBigDecimal("amount"));
+
+        assertThat(map("select 3 id, 'c' name, 5 amount", new GenericType<Triple<BigDecimal, Thing, Thing>>() {}))
+            .isEqualTo(new Triple<>(new BigDecimal(5), new Thing(3, "c"), new Thing(3, "c")));
+    }
+
+    @Test
+    public void prefersColumnMappersIfAllElementsHaveBoth() {
+        handle.registerRowMapper(BigDecimal.class, (rs, ctx) -> rs.getBigDecimal("amount"));
+
+        assertThat(map("select 1, 2, 3, 5 amount", new GenericType<Triple<BigDecimal, BigDecimal, BigDecimal>>() {}))
+            .isEqualTo(new Triple<>(new BigDecimal(1), new BigDecimal(2), new BigDecimal(3)));
+    }
+
+    @Test
+    public void usesFailingRowMapperFactoryOnlyIfRowMappersArePreferred() {
+        handle.registerColumnMapper(Specialized.class, (rs, column, ctx) -> new Specialized(rs.getBoolean(column)));
+        RowMapperFactory factory = (type, config) -> {
+            if (type == Specialized.class) {
+                throw new IllegalArgumentException("cannot construct the type");
+            }
+            return Optional.empty();
+        };
+        handle.registerRowMapper(factory);
+
+        assertThat(map("select true, 2, 3", new GenericType<Triple<Specialized, Integer, Integer>>() {}))
+            .isEqualTo(new Triple<>(new Specialized(true), 2, 3));
+        assertThatThrownBy(() -> map("select true, 2", new GenericType<Map.Entry<Specialized, Integer>>() {}))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("cannot construct the type");
+    }
+
+    @Test
+    public void usesColumnNamesSetAfterLookup() {
+        GenericType<Map.Entry<String, String>> entry = new GenericType<>() {};
+        GenericType<Optional<Map.Entry<String, String>>> optionalEntry = new GenericType<>() {};
+        handle.getConfig(RowMappers.class).findFor(entry);
+        handle.getConfig(RowMappers.class).findFor(optionalEntry);
+
+        handle.setMapKeyColumn("k").setMapValueColumn("v");
+
+        assertThat(map("select 'value' v, 'key' k", entry)).isEqualTo(Map.entry("key", "value"));
+        assertThat(map("select 'value' v, 'key' k", optionalEntry)).contains(Map.entry("key", "value"));
+    }
+
+    @Test
+    public void keepsCauseOfColumnMapperFailure() {
+        NoSuchMapperException cause = new NoSuchMapperException("no mapper for the inner type");
+        ColumnMapperFactory factory = (type, config) -> {
+            if (type == Specialized.class) {
+                throw cause;
+            }
+            return Optional.empty();
+        };
+        handle.registerColumnMapper(factory);
+
+        assertThatThrownBy(() -> map("select 1, 2, 3", new GenericType<Triple<Integer, Integer, Specialized>>() {}))
+            .isInstanceOf(NoSuchMapperException.class)
+            .hasCause(cause);
+    }
+
+    @Test
+    public void mapEntryRejectsColumnAfterRowMapper() {
+        assertThatThrownBy(() -> map("select 3 id, 'c' name, 'd'", new GenericType<Map.Entry<Thing, String>>() {}))
+            .isInstanceOf(NoSuchMapperException.class)
+            .hasMessageContaining("Map value column is not declared (missing @ValueColumn annotation?)");
+    }
+
+    @Test
+    public void mapEntryDoesNotMapByPositionWithOneColumnName() {
+        GenericType<Map.Entry<String, Integer>> type = new GenericType<>() {};
+
+        handle.setMapKeyColumn("k");
+        assertThatThrownBy(() -> map("select 'a' k, 2 v", type))
+            .isInstanceOf(NoSuchMapperException.class)
+            .hasMessageContaining("Map value column is not declared (missing @ValueColumn annotation?)");
+
+        handle.setMapKeyColumn(null).setMapValueColumn("v");
+        assertThatThrownBy(() -> map("select 'a' k, 2 v", type))
+            .isInstanceOf(NoSuchMapperException.class)
+            .hasMessageContaining("Map key column is not declared (missing @KeyColumn annotation?)");
     }
 
     @Test
@@ -177,8 +295,8 @@ public class TupleRowMapperFactoryTest {
             }
         });
 
-        assertThat(map("select 1, 2", new GenericType<Triple<Integer, Integer, Specialized>>() {}))
-            .isEqualTo(new Triple<>(1, 2, new Specialized(true)));
+        assertThat(map("select 1, 2", new GenericType<Triple<Integer, Specialized, Optional<Specialized>>>() {}))
+            .isEqualTo(new Triple<>(1, new Specialized(true), Optional.of(new Specialized(true))));
     }
 
     private <T> T map(String sql, GenericType<T> type) {
@@ -199,6 +317,16 @@ public class TupleRowMapperFactoryTest {
         @Override
         protected RowMapper<?> createMapper(List<RowMapper<?>> elementMappers) {
             return new TupleMapper<>(elementMappers, v -> new Triple<>(v[0], v[1], v[2]));
+        }
+
+        @Override
+        protected boolean prefersRowMappers() {
+            return false;
+        }
+
+        @Override
+        protected NoSuchMapperException unmappable(Type tupleType, Type elementType, int index, String columnName) {
+            return new NoSuchMapperException("Cannot map element %d, %s".formatted(index + 1, elementType.getTypeName()));
         }
     }
 }

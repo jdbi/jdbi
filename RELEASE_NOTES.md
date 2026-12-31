@@ -18,10 +18,19 @@
   the mapper for the full type, or register a `RowMapperFactory` that compares the erased type. The extension is
   inline, so a caller gets the change when you recompile it
 - Vavr tuples can mix column-mapped and row-mapped elements without `TupleMappers` if the column-mapped elements come
-  first, e.g. `Tuple2<Integer, User>`. Behavior change: in such a tuple, an element that has both a column mapper and a
-  row mapper now uses its column mapper, unless it follows a row-mapped element. Two nested tuples that both map by
-  position, e.g. `Tuple2<Tuple1<A>, Tuple1<B>>` or `Map.Entry<Tuple1<A>, Tuple1<B>>`, now cause an error, because
-  both read the first column
+  first, e.g. `Tuple2<Integer, User>`. Behavior change: two nested tuples that both map by position, e.g.
+  `Tuple2<Tuple1<A>, Tuple1<B>>` or `Map.Entry<Tuple1<A>, Tuple1<B>>`, now cause an error, because both read the first
+  column
+- `Map.Entry<K, V>`, and thus `Map<K, V>` and Guava `Multimap<K, V>` results, can now map by position. If you set
+  neither the key nor the value column, and `K` or `V` has no row mapper, a key type that has a column mapper comes from
+  the first column. If it does, a value type that has a column mapper comes from the second column. Behavior change: a
+  missing `@KeyColumn` or `setMapKeyColumn()` no longer always causes an error, also for Vavr `Map<K, V>` and
+  `Multimap<K, V>` with a row-mapped value
+- Use the column names of `MapEntryMappers` and `TupleMappers` also if they change after Jdbi looked up the mapper for
+  the same type
+- Resolve the columns of a bean in an `Optional`, a Vavr `Option`, or a Vavr tuple one time for each result set, not for
+  each row. Behavior change: if no column matches the bean, an empty result set now also causes an error, as it does for
+  the bean itself
 - Map the key and value of a Kotlin `Map.Entry<K, V>` with the mappers registered for `K` and `V` when these types are
   open. Kotlin passes `? extends K`, which did not match a mapper registered for `K`
 

@@ -52,6 +52,11 @@ class VavrTupleRowMapperFactory extends TupleRowMapperFactory {
     }
 
     @Override
+    protected boolean prefersRowMappers() {
+        return false;
+    }
+
+    @Override
     protected NoSuchMapperException unmappable(Type tupleType, Type elementType, int index, String columnName) {
         if (columnName != null) {
             return new NoSuchMapperException("Cannot map element _%d of '%s' from column '%s'. Register a column mapper for '%s'. The TupleMappers config class sets the column."
