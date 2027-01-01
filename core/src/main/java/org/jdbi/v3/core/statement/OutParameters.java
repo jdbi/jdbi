@@ -23,6 +23,10 @@ import java.util.function.Supplier;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
+import org.jdbi.v3.core.generic.GenericType;
+import org.jdbi.v3.core.mapper.ColumnMapper;
+import org.jdbi.v3.core.mapper.NoSuchMapperException;
+import org.jdbi.v3.core.qualifier.QualifiedType;
 import org.jdbi.v3.core.result.ResultBearing;
 import org.jdbi.v3.core.result.internal.ResultSetSupplier;
 
@@ -113,8 +117,7 @@ public class OutParameters implements AutoCloseable {
      */
     @Nullable
     public Object getObject(String name) {
-        checkOpen();
-        return map.getValue(name);
+        return getValue(name).get();
     }
 
     /**
@@ -125,8 +128,109 @@ public class OutParameters implements AutoCloseable {
      */
     @Nullable
     public Object getObject(int pos) {
-        checkOpen();
-        return map.getValue(pos);
+        return getValue(pos).get();
+    }
+
+    /**
+     * Maps an out parameter with the {@link ColumnMapper} for the given type, as a query maps a column.
+     * The parameter must be registered without a {@link CallableStatementMapper}.
+     * The driver must support the conversion for output parameters, which can be stricter than for a result set.
+     *
+     * @param name The out parameter name
+     * @param type The type to map to
+     * @param <T>  The mapped type
+     * @return The mapped value. Null if the column mapper returns null.
+     * @throws NoSuchMapperException If no column mapper is registered for the type
+     * @since 3.57.0
+     */
+    @Nullable
+    public <T> T getParameter(String name, Class<T> type) {
+        return getParameter(name, QualifiedType.of(type));
+    }
+
+    /**
+     * Maps an out parameter with the {@link ColumnMapper} for the given type, as a query maps a column.
+     * The parameter must be registered without a {@link CallableStatementMapper}.
+     * The driver must support the conversion for output parameters, which can be stricter than for a result set.
+     *
+     * @param name The out parameter name
+     * @param type The type to map to
+     * @param <T>  The mapped type
+     * @return The mapped value. Null if the column mapper returns null.
+     * @throws NoSuchMapperException If no column mapper is registered for the type
+     * @since 3.57.0
+     */
+    @Nullable
+    public <T> T getParameter(String name, GenericType<T> type) {
+        return getParameter(name, QualifiedType.of(type));
+    }
+
+    /**
+     * Maps an out parameter with the {@link ColumnMapper} for the given type, as a query maps a column.
+     * The parameter must be registered without a {@link CallableStatementMapper}.
+     * The driver must support the conversion for output parameters, which can be stricter than for a result set.
+     *
+     * @param name The out parameter name
+     * @param type The type to map to
+     * @param <T>  The mapped type
+     * @return The mapped value. Null if the column mapper returns null.
+     * @throws NoSuchMapperException If no column mapper is registered for the type
+     * @since 3.57.0
+     */
+    @Nullable
+    public <T> T getParameter(String name, QualifiedType<T> type) {
+        return getValue(name).map(columnMapperFor(type));
+    }
+
+    /**
+     * Maps an out parameter with the {@link ColumnMapper} for the given type, as a query maps a column.
+     * The parameter must be registered without a {@link CallableStatementMapper}.
+     * The driver must support the conversion for output parameters, which can be stricter than for a result set.
+     *
+     * @param pos The out parameter index
+     * @param type The type to map to
+     * @param <T>  The mapped type
+     * @return The mapped value. Null if the column mapper returns null.
+     * @throws NoSuchMapperException If no column mapper is registered for the type
+     * @since 3.57.0
+     */
+    @Nullable
+    public <T> T getParameter(int pos, Class<T> type) {
+        return getParameter(pos, QualifiedType.of(type));
+    }
+
+    /**
+     * Maps an out parameter with the {@link ColumnMapper} for the given type, as a query maps a column.
+     * The parameter must be registered without a {@link CallableStatementMapper}.
+     * The driver must support the conversion for output parameters, which can be stricter than for a result set.
+     *
+     * @param pos The out parameter index
+     * @param type The type to map to
+     * @param <T>  The mapped type
+     * @return The mapped value. Null if the column mapper returns null.
+     * @throws NoSuchMapperException If no column mapper is registered for the type
+     * @since 3.57.0
+     */
+    @Nullable
+    public <T> T getParameter(int pos, GenericType<T> type) {
+        return getParameter(pos, QualifiedType.of(type));
+    }
+
+    /**
+     * Maps an out parameter with the {@link ColumnMapper} for the given type, as a query maps a column.
+     * The parameter must be registered without a {@link CallableStatementMapper}.
+     * The driver must support the conversion for output parameters, which can be stricter than for a result set.
+     *
+     * @param pos The out parameter index
+     * @param type The type to map to
+     * @param <T>  The mapped type
+     * @return The mapped value. Null if the column mapper returns null.
+     * @throws NoSuchMapperException If no column mapper is registered for the type
+     * @since 3.57.0
+     */
+    @Nullable
+    public <T> T getParameter(int pos, QualifiedType<T> type) {
+        return getValue(pos).map(columnMapperFor(type));
     }
 
     /**
@@ -549,8 +653,23 @@ public class OutParameters implements AutoCloseable {
         }
     }
 
-    void putValueSupplier(int index, String key, Supplier<Object> value) {
-        map.putValueSupplier(index, key, value);
+    void putValue(int index, String key, Value value) {
+        map.putValue(index, key, value);
+    }
+
+    private Value getValue(String name) {
+        checkOpen();
+        return map.getValue(name);
+    }
+
+    private Value getValue(int pos) {
+        checkOpen();
+        return map.getValue(pos);
+    }
+
+    private <T> ColumnMapper<T> columnMapperFor(QualifiedType<T> type) {
+        return ctx.findColumnMapperFor(type)
+            .orElseThrow(() -> new NoSuchMapperException("No column mapper registered for " + type));
     }
 
     private void checkOpen() {
@@ -559,29 +678,38 @@ public class OutParameters implements AutoCloseable {
         }
     }
 
-    private static final class ParameterValueMap {
-        private final Map<Object, Supplier<Object>> map = new HashMap<>();
+    /**
+     * Reads one output parameter from the statement.
+     */
+    interface Value {
+        Object get();
 
-        void putValueSupplier(int index, String key, Supplier<Object> value) {
+        <T> T map(ColumnMapper<T> columnMapper);
+    }
+
+    private static final class ParameterValueMap {
+        private final Map<Object, Value> map = new HashMap<>();
+
+        void putValue(int index, String key, Value value) {
             map.put(index, value);
             if (key != null) {
                 map.put(key, value);
             }
         }
 
-        Object getValue(int index) {
-            Supplier<Object> supplier = map.get(index);
-            if (supplier != null) {
-                return supplier.get();
+        Value getValue(int index) {
+            Value value = map.get(index);
+            if (value != null) {
+                return value;
             }
 
             throw new IllegalArgumentException(format("Parameter #%d does not exist", index));
         }
 
-        Object getValue(String name) {
-            Supplier<Object> supplier = map.get(name);
-            if (supplier != null) {
-                return supplier.get();
+        Value getValue(String name) {
+            Value value = map.get(name);
+            if (value != null) {
+                return value;
             }
 
             throw new IllegalArgumentException(format("Parameter '%s' does not exist", name));

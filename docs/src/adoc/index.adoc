@@ -926,21 +926,29 @@ link:{jdbidocs}/core/statement/Call.html#invoke(java.util.function.Function)[Cal
 
 ===== Mapping an output parameter
 
-A `Call` reads output parameters through JDBC's `CallableStatement`.
-To convert an output value, pass a link:{jdbidocs}/core/statement/CallableStatementMapper.html[CallableStatementMapper^] to `registerOutParameter`.
+link:{jdbidocs}/core/statement/OutParameters.html[OutParameters#getParameter()^] maps an output parameter with the registered <<Column Mappers,column mappers>>, as a query does for a column.
+It accepts a class, a link:{jdbidocs}/core/generic/GenericType.html[GenericType^] or a link:{jdbidocs}/core/qualifier/QualifiedType.html[QualifiedType^].
 
 For example, suppose the PostgreSQL function `account_info(active boolean, OUT profile jsonb)` returns a JSON object or SQL `NULL`.
-With the <<Jackson 2>> plugin installed, the following example uses the configured JSON mapper to read the object as a `Map<String, Object>`.
+With the <<PostgreSQL>> and <<Jackson 2>> plugins installed, the following example reads the object as a `Map<String, Object>`:
 
 [source,java,indent=0]
 ----
 include::{exampledir}/CallTest.java[tags=jsonbOutParameter]
 ----
 
-The PostgreSQL driver expects `getObject` for the `jsonb` output registered as `Types.OTHER`.
-Check for SQL `NULL` before passing the JSON text to the mapper.
+The column mapper reads the value from JDBC's `CallableStatement`, and some drivers support fewer conversions there than for a query result.
+If the driver does not support a conversion, `getParameter` throws an exception that has the driver's exception as its cause.
 
-If you only need the JSON text, register the parameter without a mapper and call link:{jdbidocs}/core/statement/OutParameters.html#getString(java.lang.String)[OutParameters#getString()^], which returns `null` for SQL `NULL`.
+On PostgreSQL, you can also call the function in a query, which supports all conversions of a query result:
+
+[source,java,indent=0]
+----
+include::{exampledir}/CallTest.java[tags=jsonbOutParameterQuery]
+----
+
+To read the `CallableStatement` yourself, pass a link:{jdbidocs}/core/statement/CallableStatementMapper.html[CallableStatementMapper^] to `registerOutParameter`.
+Then read the result with link:{jdbidocs}/core/statement/OutParameters.html#getObject(java.lang.String)[OutParameters#getObject()^], because `getParameter` rejects such a parameter.
 
 ===== Using a ResultSet for procedure output values
 
@@ -4447,6 +4455,23 @@ link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] methods can return `
 link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] if the stored procedure has any output parameters.
 Each output parameter must be registered with the link:{jdbidocs}/sqlobject/customizer/OutParameter.html[@OutParameter^] annotation.
 
+A method with exactly one `@OutParameter` can also return the value of that parameter.
+Jdbi maps the value to the return type and the qualifiers of the method, as `@SqlQuery` maps a column:
+
+[source,java,indent=0]
+----
+public interface AccountDao {
+    @SqlCall("{:profile = call account_info(:active)}")
+    @OutParameter(name = "profile", sqlType = java.sql.Types.OTHER)
+    @Json
+    Map<String, Object> accountInfo(boolean active);
+}
+----
+
+On PostgreSQL, a `json` or `jsonb` output parameter needs the <<PostgreSQL>> plugin.
+
+A mapped return value works with any extension method, including on-demand objects.
+
 Returning an link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] object from an extension method is *incompatible* with <<on-demand-extension, on-demand objects>>.
 Any <<using-jdbi-extensions, other extension method>> can be used to create extension objects that can provide output parameters.
 Alternatively, it is possible to use <<sql-call-consumer-arguments, consumer or function arguments>> with on-demand extensions.
@@ -4490,9 +4515,9 @@ db.useExtension(OrderDao.class, orderDao -> {
 
 link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] supports <<sql-call-consumer-arguments, special arguments>> for link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] processing.
 
-A method that returns `void` or takes a consumer or function argument closes the statement when it returns.
 A method that returns link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] leaves the statement open until you close the link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^].
 Close them with try-with-resources, as in the example above.
+Every other method closes the statement when it returns.
 
 ==== @SqlScript
 
@@ -4879,6 +4904,7 @@ The link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] annotation suppo
 A method that has been annotated with link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] may have any number of regular method arguments and
 
 - declare `void` or link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] as its return type.
+- have exactly one `@OutParameter` and declare the type of its value as the return type
 - declare `void` as its return type and have a single link:{jdkdocs}/java.base/java/util/function/Consumer.html[Consumer<OutParameters>^] consumer argument
 - declare an arbitrary type `T` as return type and have a single link:{jdkdocs}/java.base/java/util/function/Function.html[Function<OutParameters, T>^] function argument
 
@@ -4911,7 +4937,7 @@ This is most important for link:{jdbidocs}/sqlobject/statement/SqlQuery.html[@Sq
 * link:{jdbidocs}/sqlobject/statement/SqlUpdate.html[@SqlUpdate^] - supports `void`, `int`, `long`, `boolean`
 * link:{jdbidocs}/sqlobject/statement/SqlBatch.html[@SqlBatch^] - supports `void`, `int[]`, `long[]`, `boolean[]`
 * link:{jdbidocs}/sqlobject/statement/SqlScript.html[@SqlScript^] - supports `void`, `int[]`, `long[]`, `boolean[]`
-* link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] - supports `void`, link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^] (and function arguments)
+* link:{jdbidocs}/sqlobject/statement/SqlCall.html[@SqlCall^] - supports `void`, link:{jdbidocs}/core/statement/OutParameters.html[OutParameters^], the value of a single `@OutParameter` (and function arguments)
 
 Query methods may return a single row or multiple rows, depending on whether the method return type looks like a collection:
 

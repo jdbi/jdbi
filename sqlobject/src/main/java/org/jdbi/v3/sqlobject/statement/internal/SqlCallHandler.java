@@ -16,13 +16,19 @@ package org.jdbi.v3.sqlobject.statement.internal;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.generic.GenericTypes;
+import org.jdbi.v3.core.qualifier.QualifiedType;
+import org.jdbi.v3.core.qualifier.Qualifiers;
 import org.jdbi.v3.core.statement.Call;
 import org.jdbi.v3.core.statement.OutParameters;
+import org.jdbi.v3.sqlobject.customizer.OutParameter;
+
+import static java.lang.String.format;
 
 public class SqlCallHandler extends CustomizingStatementHandler<Call> {
     private static final Consumer<OutParameters> IGNORE_OUT_PARAMETERS = outParameters -> {};
@@ -57,9 +63,27 @@ public class SqlCallHandler extends CustomizingStatementHandler<Call> {
             };
         } else if (OutParameters.class.isAssignableFrom(returnClass)) {
             return Call::invoke;
-        } else {
-            throw new IllegalArgumentException("@SqlCall methods may only return null or OutParameters at present");
         }
+
+        OutParameter[] outParameters = method.getAnnotationsByType(OutParameter.class);
+        if (outParameters.length != 1) {
+            throw new IllegalArgumentException(format(
+                "@SqlCall method %s must return void or OutParameters, or have exactly one @OutParameter to return its value", method));
+        }
+        String name = outParameters[0].name();
+        QualifiedType<?> type = QualifiedType.of(returnType).withAnnotations(new Qualifiers().findFor(method));
+        Function<OutParameters, ?> readValue = createValueReader(name, type);
+        return call -> call.invoke(readValue);
+    }
+
+    private static Function<OutParameters, ?> createValueReader(String name, QualifiedType<?> type) {
+        // The qualifiers of the method apply to the value in the Optional, as for @SqlQuery.
+        Optional<QualifiedType<?>> optionalValueType = type.flatMapType(t -> GenericTypes.findGenericParameter(t, Optional.class));
+        if (optionalValueType.isPresent()) {
+            QualifiedType<?> valueType = optionalValueType.get();
+            return out -> Optional.ofNullable(out.getParameter(name, valueType));
+        }
+        return out -> out.getParameter(name, type);
     }
 
     @Override
