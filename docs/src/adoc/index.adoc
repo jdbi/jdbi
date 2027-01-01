@@ -939,7 +939,6 @@ include::{exampledir}/CallTest.java[tags=jsonbOutParameter]
 
 The column mapper reads the value from JDBC's `CallableStatement`, and some drivers support fewer conversions there than for a query result.
 If the driver does not support a conversion, `getParameter` throws an exception that has the driver's exception as its cause.
-For example, the PostgreSQL driver cannot read an `integer` output parameter as a `Long`, and it cannot read an output parameter as a `UUID` or as a `java.time` type such as `LocalDate`.
 
 On PostgreSQL, you can also call the function in a query, which supports all conversions of a query result:
 
