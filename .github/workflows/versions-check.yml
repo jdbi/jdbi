@@ -98,7 +98,7 @@ jobs:
     uses: ./.github/workflows/dependency-version-tests.yml
     with:
       name: spring
-      versions: '["6.1.21", "7.0.6"]'
+      versions: '["6.2.19", "6.1.21"]'
       property: dep.spring.version
       cache-path: org/springframework
       projects: ':jdbi3-spring'

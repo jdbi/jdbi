@@ -142,12 +142,12 @@
             <groupId>org.jdbi</groupId>
             <artifactId>jdbi3-spring</artifactId>
             <scope>test</scope>
-            <!-- spring-jcl duplicates the commons-logging classes that jcl-over-slf4j
+            <!-- commons-logging duplicates the classes that jcl-over-slf4j
                  (via pg-embedded's maven-loader) provides on the test classpath. -->
             <exclusions>
                 <exclusion>
-                    <groupId>org.springframework</groupId>
-                    <artifactId>spring-jcl</artifactId>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>
@@ -302,8 +302,8 @@
             <scope>test</scope>
             <exclusions>
                 <exclusion>
-                    <groupId>org.springframework</groupId>
-                    <artifactId>spring-jcl</artifactId>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>

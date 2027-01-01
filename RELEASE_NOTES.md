@@ -29,6 +29,12 @@
   for `A`, so `collectInto(GenericType<List<A>>)` in Kotlin uses the mapper of its element type. Behavior change: a registered
   mapper can now apply where Jdbi used a built-in mapper or failed, and if you registered different mappers for the
   two forms, the last one registered wins
+- Update Spring Framework to 7.0.12 to address CVE-2026-59282 (Dependabot alert #49). Spring 6.1 and 6.2 have no public
+  release with the fix. Behavior change: `jdbi3-spring` now brings Spring 7 as a transitive dependency. It still works
+  with Spring 6.1 and 6.2. To stay on them, manage the version in your build, for example with the Spring Boot 3 BOM or
+  `spring-framework-bom`. In Gradle, `platform` does not hold the version back, so import the BOM with
+  `enforcedPlatform` or use the `io.spring.dependency-management` plugin. The deprecated `jdbi3-spring5` module stays on
+  Spring 5.3, which also has no public fix
 
 # 3.56.0
 
