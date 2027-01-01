@@ -8162,16 +8162,29 @@ Allowing code like:
 [source,kotlin]
 ----
 val qry = handle.createQuery("SELECT id, name FROM something WHERE id = :id")
-val things = qry.bind("id", brian.id).mapTo<Thing>.list()
+val things = qry.bind("id", brian.id).mapTo<Thing>().list()
 ----
 
 and for using a Sequence that is auto closed:
 
 [source,kotlin]
 ----
-qryAll.mapTo<Thing>.useSequence {
+qryAll.mapTo<Thing>().useSequence {
     it.forEach(::println)
 }
+----
+
+`mapTo<T>()` looks up the full type, including its type arguments.
+A mapper that is registered for a raw generic class, such as `Id::class.java`, does not apply to `mapTo<Id<User>>()`.
+To map every `Id<...>` type with one mapper, register a factory that compares the erased type:
+
+[source,kotlin]
+----
+handle.registerRowMapper(
+    RowMapperFactory { type, _ ->
+        if (getErasedType(type) == Id::class.java) Optional.of(idMapper) else Optional.empty()
+    }
+)
 ----
 
 ==== Registering mappers for generic types
@@ -8199,7 +8212,7 @@ registerColumnMapper(object : GenericType<List<A>>() {}) { rs, col, _ -> rs.getS
 For any other element type, such as an interface, an abstract, sealed, or open class, or an enum with constant bodies, the matching registration depends on the lookup:
 
 * For a primary constructor parameter, register `GenericType<List<A>>` without the annotation, or a mapper class.
-* For a `var` member property or a SqlObject method that maps a `List<A>`, register `GenericType<List<@JvmSuppressWildcards A>>`.
+* For a `var` member property, a SqlObject method that maps a `List<A>`, or `mapTo<List<A>>()`, register `GenericType<List<@JvmSuppressWildcards A>>`.
 * If you map the type in both places, register the mapper twice, once with each form.
 
 A registration that does not match does not always cause an error.
@@ -10582,6 +10595,13 @@ For example, you would fill in `META-INF/native-image/<groupId>/<artifactId>/rea
   ]
 }
 ----
+
+To bind an object with `bindBean()` or `@BindBean`, register its class with `"allPublicMethods": true`.
+If the class is not known at build time, register a public interface that declares the getters instead.
+With `--exact-reachability-metadata`, also register the names that the Java bean `Introspector` looks up.
+For a type `com.example.Person`, these are `com.example.PersonBeanInfo` and `com.example.PersonCustomizer`, even if they do not exist.
+If the type is a class, register the same two names for each of its superclasses.
+Jdbi registers these names for `Object`, and registers `Map.Entry` completely.
 
 SQL objects that use the <<generator, code generator>> need no reachability metadata.
 The generator registers each implementation with the `ServiceLoader`, which native-image supports without configuration.
