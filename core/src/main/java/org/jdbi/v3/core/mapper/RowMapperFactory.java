@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.function.BiPredicate;
 
 import org.jdbi.v3.core.config.ConfigRegistry;
-import org.jdbi.v3.core.internal.RedundantWildcards;
+import org.jdbi.v3.core.internal.WildcardMatcher;
 
 /**
  * Factory interface used to produce row mappers.
@@ -48,7 +48,7 @@ public interface RowMapperFactory {
      * @return the factory
      */
     static RowMapperFactory of(Type type, RowMapper<?> mapper) {
-        BiPredicate<Type, ConfigRegistry> matches = RedundantWildcards.matcher(type);
+        BiPredicate<Type, ConfigRegistry> matches = WildcardMatcher.matcher(type);
         return (t, config) -> matches.test(t, config)
                 ? Optional.of(mapper)
                 : Optional.empty();

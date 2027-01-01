@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.function.BiPredicate;
 
 import org.jdbi.v3.core.config.ConfigRegistry;
-import org.jdbi.v3.core.internal.RedundantWildcards;
+import org.jdbi.v3.core.internal.WildcardMatcher;
 import org.jdbi.v3.core.qualifier.QualifiedType;
 import org.jdbi.v3.core.qualifier.Qualifiers;
 
@@ -64,7 +64,7 @@ public interface QualifiedColumnMapperFactory {
      * @return A {@link QualifiedColumnMapperFactory}
      */
     static <T> QualifiedColumnMapperFactory of(QualifiedType<T> type, ColumnMapper<T> mapper) {
-        BiPredicate<Type, ConfigRegistry> matches = RedundantWildcards.matcher(type.getType());
+        BiPredicate<Type, ConfigRegistry> matches = WildcardMatcher.matcher(type.getType());
         // QualifiedType#equals does not synthesize qualifier annotations, unlike getQualifiers()
         return (t, config) -> type.equals(t.mapType(ignored -> type.getType())) && matches.test(t.getType(), config)
             ? Optional.of(mapper)

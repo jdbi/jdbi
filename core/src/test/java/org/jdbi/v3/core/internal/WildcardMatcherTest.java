@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-public class RedundantWildcardsTest {
+public class WildcardMatcherTest {
 
     enum Color { RED }
 
@@ -112,8 +112,8 @@ public class RedundantWildcardsTest {
         assertEquivalent(new GenericType<List<? extends String>[]>() {}, new GenericType<List<String>[]>() {});
         Type wildcard = returnType("wildcardOptionalArray");
         Type exact = returnType("optionalArray");
-        assertThat(RedundantWildcards.equivalent(wildcard, exact)).isTrue();
-        assertThat(RedundantWildcards.equivalent(exact, wildcard)).isTrue();
+        assertThat(WildcardMatcher.equivalent(wildcard, exact)).isTrue();
+        assertThat(WildcardMatcher.equivalent(exact, wildcard)).isTrue();
     }
 
     @SuppressWarnings("unused")
@@ -128,7 +128,7 @@ public class RedundantWildcardsTest {
 
     private static Type returnType(String method) {
         try {
-            return RedundantWildcardsTest.class.getDeclaredMethod(method).getGenericReturnType();
+            return WildcardMatcherTest.class.getDeclaredMethod(method).getGenericReturnType();
         } catch (NoSuchMethodException e) {
             throw new AssertionError(e);
         }
@@ -200,8 +200,8 @@ public class RedundantWildcardsTest {
     public void testTypeVariable() {
         Type typeVariable = List.class.getTypeParameters()[0];
 
-        assertThat(RedundantWildcards.equivalent(typeVariable, typeVariable)).isTrue();
-        assertThat(RedundantWildcards.equivalent(typeVariable, Object.class)).isFalse();
+        assertThat(WildcardMatcher.equivalent(typeVariable, typeVariable)).isTrue();
+        assertThat(WildcardMatcher.equivalent(typeVariable, Object.class)).isFalse();
     }
 
     @Test
@@ -274,7 +274,7 @@ public class RedundantWildcardsTest {
         Type requested = new GenericType<Map<String, CharSequence>>() {}.getType();
 
         assertThat(config.get(JdbiCollectors.class).findElementTypeFor(requested)).isEmpty();
-        assertThat(RedundantWildcards.matcher(registered).test(requested, config)).isTrue();
+        assertThat(WildcardMatcher.matcher(registered).test(requested, config)).isTrue();
     }
 
     private static void assertMatchesBothWays(GenericType<?> a, GenericType<?> b) {
@@ -283,20 +283,20 @@ public class RedundantWildcardsTest {
     }
 
     private static void assertMatches(Type registered, Type requested) {
-        assertThat(RedundantWildcards.matcher(registered).test(requested, new ConfigRegistry())).isTrue();
+        assertThat(WildcardMatcher.matcher(registered).test(requested, new ConfigRegistry())).isTrue();
     }
 
     private static void assertNoMatch(Type registered, Type requested) {
-        assertThat(RedundantWildcards.matcher(registered).test(requested, new ConfigRegistry())).isFalse();
+        assertThat(WildcardMatcher.matcher(registered).test(requested, new ConfigRegistry())).isFalse();
     }
 
     private static void assertEquivalent(GenericType<?> a, GenericType<?> b) {
-        assertThat(RedundantWildcards.equivalent(a.getType(), b.getType())).isTrue();
-        assertThat(RedundantWildcards.equivalent(b.getType(), a.getType())).isTrue();
+        assertThat(WildcardMatcher.equivalent(a.getType(), b.getType())).isTrue();
+        assertThat(WildcardMatcher.equivalent(b.getType(), a.getType())).isTrue();
     }
 
     private static void assertNotEquivalent(GenericType<?> a, GenericType<?> b) {
-        assertThat(RedundantWildcards.equivalent(a.getType(), b.getType())).isFalse();
-        assertThat(RedundantWildcards.equivalent(b.getType(), a.getType())).isFalse();
+        assertThat(WildcardMatcher.equivalent(a.getType(), b.getType())).isFalse();
+        assertThat(WildcardMatcher.equivalent(b.getType(), a.getType())).isFalse();
     }
 }

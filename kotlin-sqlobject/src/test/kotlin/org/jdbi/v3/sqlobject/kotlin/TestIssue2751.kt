@@ -478,6 +478,19 @@ class TestIssue2751 {
         assertThat(jdbi.onDemand(PageDao::class.java).page()).isSameAs(sentinel)
     }
 
+    class PagesCtor(val name: List<Page<Tag>>)
+
+    @Test
+    fun testSuppressedWildcardsOfOtherGenericTypeInContainer() {
+        val sentinel = listOf(Page<Tag>())
+        val jdbi = h2Extension.jdbi
+        jdbi.registerColumnMapper(object : GenericType<List<Page<@JvmSuppressWildcards Tag>>>() {}, ColumnMapper { _, _, _ -> sentinel })
+        jdbi.useHandle<Exception> { handle -> handle.execute("INSERT INTO something(id, name) VALUES(1, 'red')") }
+
+        assertThat(mapName<List<Page<Tag>>>(jdbi)).isSameAs(sentinel)
+        assertThat(mapRow(jdbi, PagesCtor::class).name).isSameAs(sentinel)
+    }
+
     companion object {
         const val NAME_QUERY = "SELECT name FROM something WHERE id = 1"
     }

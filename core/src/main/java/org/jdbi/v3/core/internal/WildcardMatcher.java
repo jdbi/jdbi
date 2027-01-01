@@ -43,8 +43,8 @@ import org.jdbi.v3.core.config.ConfigRegistry;
  * a parameter for a final element type that is not an enum, and never writes it into a return type.
  * See <a href="https://youtrack.jetbrains.com/issue/KT-77120">KT-77120</a>.
  */
-public final class RedundantWildcards {
-    private RedundantWildcards() {
+public final class WildcardMatcher {
+    private WildcardMatcher() {
         throw new UtilityClassException();
     }
 

@@ -8180,6 +8180,7 @@ IMPORTANT: A mapper for a container must return an immutable object, or a new on
 
 For any other generic class with an `out` type parameter, such as `class Page<out T>`, register `GenericType<Page<@JvmSuppressWildcards A>>`.
 Without the annotation, the mapper does not match a property, a SqlObject method, or `mapTo<Page<A>>()` if `A` has subtypes, such as an interface or an open class.
+The same applies inside a container: register `GenericType<List<Page<@JvmSuppressWildcards A>>>`.
 
 A registration that does not match does not always cause an error.
 Jdbi can use a different mapper instead and return a wrong value.
