@@ -8208,9 +8208,6 @@ For any other generic class with an `out` type parameter, such as `class Page<ou
 Without the annotation, the mapper does not match a property, a SqlObject method, or `mapTo<Page<A>>()` if `A` has subtypes, such as an interface or an open class.
 The same applies inside a container: register `GenericType<List<Page<@JvmSuppressWildcards A>>>`.
 
-A registration that does not match does not always cause an error.
-Jdbi can use a different mapper instead and return a wrong value.
-
 See https://youtrack.jetbrains.com/issue/KT-77120/Different-behavior-of-Java-wildcards-when-used-in-parameter-types-vs-arguments-of-supertypes[this bug report on the Kotlin issue tracker^] for a detailed explanation, and https://kotlinlang.org/docs/java-to-kotlin-interop.html#variant-generics[the Kotlin documentation on calling Kotlin from Java^] for an explanation how the annotation works.
 
 ==== Kotlin Value classes
