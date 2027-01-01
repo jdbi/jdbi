@@ -15,7 +15,7 @@ Create the following entries in the `~/.m2/settings.xml` file (or the specific l
 ```xml
  <servers>
   <server>
-    <id>central</id>
+    <id>sonatype-central-portal</id>
     <username>... Your central username ...</username>
     <password>... Your central password ...</password>
   </server>
