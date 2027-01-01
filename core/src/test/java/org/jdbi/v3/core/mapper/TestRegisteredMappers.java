@@ -120,7 +120,7 @@ public class TestRegisteredMappers {
     public void registerColumnMapperMatchesOpenWildcardOfContainer() {
         Jdbi db = h2Extension.getJdbi();
 
-        ColumnMapper<List<? extends CharSequence>> mapper = (rs, col, ctx) -> Arrays.asList(rs.getString(col).split(","));
+        ColumnMapper<List<? extends CharSequence>> mapper = (rs, col, ctx) -> List.of(rs.getString(col).split(","));
         db.registerColumnMapper(new GenericType<List<? extends CharSequence>>() {}, mapper);
 
         assertThat(db.getConfig(ColumnMappers.class).findFor(new GenericType<List<? extends CharSequence>>() {})).contains(mapper);
