@@ -26,6 +26,7 @@
     {"type":"java.lang.Integer","methods":[{"name":"parseInt","parameterTypes":["java.lang.String"]}]},
     {"type":"java.util.HashMap","methods":[{"name":"clone"}]},
     {"type":"java.util.concurrent.ConcurrentHashMap","methods":[{"name":"<init>","parameterTypes":[]}]},
+    {"type":"java.util.concurrent.TimeUnit","allPublicFields": true},
     {"type":"org.h2.jdbc.JdbcSQLNonTransientException","allPublicConstructors": true,"allPublicMethods": true,"allDeclaredFields": true},
     {"type":"org.jdbi.v3.core.Something","allPublicConstructors": true,"allPublicMethods": true},
     {"type":"org.jdbi.v3.core.argument.TestBindBeanInheritedProperties$Named","allPublicMethods": true},

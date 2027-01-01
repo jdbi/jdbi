@@ -17,6 +17,11 @@
   `mapTo<Id<User>>()`. With `KotlinPlugin`, Jdbi can use its default Kotlin mapper instead, without an error. Register
   the mapper for the full type, or register a `RowMapperFactory` that compares the erased type. The extension is
   inline, so a caller gets the change when you recompile it
+- Add `OutParameters.getParameter`, which maps an output parameter of a `Call` with the registered column mappers,
+  including generic and qualified types such as `@Json`. An `@SqlCall` method with one `@OutParameter` can return the
+  mapped value. The JDBC driver must support the conversion for output parameters (#2680)
+- `PostgresPlugin` registers a column mapper for `@EncodedJson String`, so that `@Json` types can read a `json` or
+  `jsonb` output parameter. Register your own mapper for `@EncodedJson String` after the plugin (#2680)
 - A mapper registered for a container of `A` now matches `List<A>` and `List<? extends A>`, also if `A` is an
   interface or an open class. One Kotlin registration, such as `GenericType<List<A>>`, now works for constructor
   parameters, properties, SqlObject methods, and `mapTo<List<A>>()`, without `@JvmSuppressWildcards`. A container is a
