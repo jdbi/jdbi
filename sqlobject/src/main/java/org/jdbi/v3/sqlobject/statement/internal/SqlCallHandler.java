@@ -16,6 +16,7 @@ package org.jdbi.v3.sqlobject.statement.internal;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -71,8 +72,18 @@ public class SqlCallHandler extends CustomizingStatementHandler<Call> {
         }
         String name = outParameters[0].name();
         QualifiedType<?> type = QualifiedType.of(returnType).withAnnotations(new Qualifiers().findFor(method));
-        Function<OutParameters, ?> readValue = out -> out.getParameter(name, type);
+        Function<OutParameters, ?> readValue = createValueReader(name, type);
         return call -> call.invoke(readValue);
+    }
+
+    private static Function<OutParameters, ?> createValueReader(String name, QualifiedType<?> type) {
+        // The qualifiers of the method apply to the value in the Optional, as for @SqlQuery.
+        Optional<QualifiedType<?>> optionalValueType = type.flatMapType(t -> GenericTypes.findGenericParameter(t, Optional.class));
+        if (optionalValueType.isPresent()) {
+            QualifiedType<?> valueType = optionalValueType.get();
+            return out -> Optional.ofNullable(out.getParameter(name, valueType));
+        }
+        return out -> out.getParameter(name, type);
     }
 
     @Override

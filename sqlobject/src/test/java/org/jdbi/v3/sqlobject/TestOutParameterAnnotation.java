@@ -196,6 +196,7 @@ public class TestOutParameterAnnotation {
         db.registerColumnMapper(QualifiedType.of(Integer.class).with(Negated.class), (r, i, ctx) -> -r.getInt(i));
 
         assertThat(db.onDemand(MyDao.class).returnNegated()).isEqualTo(-100);
+        assertThat(db.onDemand(MyDao.class).returnOptionalNegated()).contains(-100);
     }
 
     @Test
@@ -235,6 +236,11 @@ public class TestOutParameterAnnotation {
         @OutParameter(name = "outparam", sqlType = Types.INTEGER)
         @Negated
         Integer returnNegated();
+
+        @SqlCall("{call set100(:outparam)}")
+        @OutParameter(name = "outparam", sqlType = Types.INTEGER)
+        @Negated
+        Optional<Integer> returnOptionalNegated();
 
         @SqlCall("{call set100(:outparam)}")
         @OutParameter(name = "outparam", sqlType = Types.INTEGER)

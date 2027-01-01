@@ -194,6 +194,8 @@ public abstract class AbstractJsonMapperTest {
             assertThat(dao.jsonb(false)).isNull();
             assertThat(dao.map(true)).containsEntry("food", "yams").containsOnlyKeys("food", "bitcoins");
             assertThat(dao.map(false)).isNull();
+            assertThat(dao.optional(true)).contains(new JsonBean("yams", 42));
+            assertThat(dao.optional(false)).isEmpty();
         });
     }
 
@@ -212,6 +214,11 @@ public abstract class AbstractJsonMapperTest {
         @OutParameter(name = "bean", sqlType = Types.OTHER)
         @Json
         Map<String, Object> map(@Bind("present") boolean present);
+
+        @SqlCall("{:bean = call jsonb_bean(:present)}")
+        @OutParameter(name = "bean", sqlType = Types.OTHER)
+        @Json
+        Optional<JsonBean> optional(@Bind("present") boolean present);
     }
 
     public interface JsonDao {
