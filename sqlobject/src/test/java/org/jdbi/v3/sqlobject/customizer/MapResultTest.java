@@ -13,6 +13,12 @@
  */
 package org.jdbi.v3.sqlobject.customizer;
 
+import java.lang.annotation.Annotation;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.UUID;
 
@@ -25,6 +31,7 @@ import org.jdbi.v3.core.mapper.NoSuchMapperException;
 import org.jdbi.v3.core.mapper.reflect.ConstructorMapper;
 import org.jdbi.v3.sqlobject.SqlObjectPlugin;
 import org.jdbi.v3.sqlobject.config.KeyColumn;
+import org.jdbi.v3.sqlobject.config.ValueColumn;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
 import org.jdbi.v3.testing.junit5.JdbiExtension;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,6 +92,16 @@ public class MapResultTest {
     }
 
     @Test
+    public void testMapsByPositionWithoutAnnotations() {
+        Map<String, UUID> byPosition = jdbi.withExtension(MapDao.class, dao -> dao.getValuesByPosition(1));
+        assertThat(byPosition).containsExactly(Map.entry("test", content));
+
+        Map<Integer, JsonBean> byFirstColumn = jdbi.withExtension(MapDao.class, dao -> dao.getValuesByFirstColumn(1));
+        assertThat(byFirstColumn).containsOnlyKeys(1);
+        assertThat(byFirstColumn.get(1).getKey()).isEqualTo("test");
+    }
+
+    @Test
     public void testGoodMethodFailsWhenRequested() {
         jdbi.configure(Extensions.class, Extensions::failFast);
         assertThatThrownBy(() -> jdbi.withExtension(MapDao.class, dao -> dao.getValues(1)))
@@ -92,6 +109,13 @@ public class MapResultTest {
                 .hasMessageContaining("getValuesMissingAnnotation")
                 .hasMessageContaining(
                         "Map key column is not declared (missing @KeyColumn annotation?) and no row mapper for key type 'class java.lang.String' is registered!");
+    }
+
+    @Test
+    public void testCustomizerSetsKeyColumn() {
+        Map<String, JsonBean> result = jdbi.withExtension(MapDao.class, dao -> dao.getValuesWithCustomizer(1));
+
+        assertThat(result).containsOnlyKeys("test");
     }
 
     public static final class JsonBean {
@@ -125,7 +149,31 @@ public class MapResultTest {
         @KeyColumn("key")
         Map<String, JsonBean> getValues(int id);
 
+        @SqlQuery("SELECT key, value FROM json_data WHERE id = :id")
+        @ValueColumn("value")
+        Map<String, UUID> getValuesMissingAnnotation(int id);
+
         @SqlQuery("SELECT * FROM json_data WHERE id = :id")
-        Map<String, JsonBean> getValuesMissingAnnotation(int id);
+        Map<Integer, JsonBean> getValuesByFirstColumn(int id);
+
+        @SqlQuery("SELECT key, value FROM json_data WHERE id = :id")
+        Map<String, UUID> getValuesByPosition(int id);
+
+        @SqlQuery("SELECT * FROM json_data WHERE id = :id")
+        @KeyColumnCustomizer
+        Map<String, JsonBean> getValuesWithCustomizer(int id);
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.METHOD)
+    @SqlStatementCustomizingAnnotation(KeyColumnCustomizer.Factory.class)
+    public @interface KeyColumnCustomizer {
+
+        class Factory implements SqlStatementCustomizerFactory {
+            @Override
+            public SqlStatementCustomizer createForMethod(Annotation annotation, Class<?> sqlObjectType, Method method) {
+                return stmt -> stmt.setMapKeyColumn("key");
+            }
+        }
     }
 }

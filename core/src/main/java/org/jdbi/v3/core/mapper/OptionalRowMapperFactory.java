@@ -18,6 +18,7 @@ import java.util.Optional;
 
 import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.generic.GenericTypes;
+import org.jdbi.v3.core.internal.WrappingRowMapper;
 
 import static org.jdbi.v3.core.generic.GenericTypes.getErasedType;
 
@@ -37,6 +38,6 @@ class OptionalRowMapperFactory implements RowMapperFactory {
         return config.get(RowMappers.class).findFor(
                 GenericTypes.findGenericParameter(type, Optional.class)
                     .orElseThrow(() -> new NoSuchMapperException("No mapper for raw Optional type")))
-            .map(mapper -> (r, ctx) -> Optional.ofNullable(mapper.map(r, ctx)));
+            .map(mapper -> new WrappingRowMapper<>(mapper, Optional::ofNullable));
     }
 }
