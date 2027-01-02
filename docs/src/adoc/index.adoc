@@ -3281,12 +3281,12 @@ We've left out getters, setters, and access modifiers for brevity.
 Since we'll be reusing the same queries, we'll define them as constants now:
 
 ----
-static final String SELECT_ALL = "SELECT contacts.id c_id, name c_name, "
+static final String SELECT_CONTACTS = "SELECT contacts.id c_id, name c_name, "
     + "phones.id p_id, type p_type, phones.phone p_phone "
-    + "FROM contacts LEFT JOIN phones ON contacts.id = phones.contact_id "
-    + "order by c_name, p_type ";
+    + "FROM contacts LEFT JOIN phones ON contacts.id = phones.contact_id ";
 
-static final String SELECT_ONE = SELECT_ALL + "where phones.id = :id";
+static final String SELECT_ALL = SELECT_CONTACTS + "ORDER BY c_name, p_type";
+static final String SELECT_ONE = SELECT_CONTACTS + "WHERE contacts.id = :id ORDER BY p_type";
 ----
 
 Note that we've given aliases (e.g. `c_id`, `p_id`) to distinguish columns of the same name (`id`) from different tables.
@@ -3425,12 +3425,14 @@ Optional<Contact> contact = handle.createQuery(SELECT_ONE)
     .bind("id", contactId)
     .registerRowMapper(BeanMapper.factory(Contact.class, "c"))
     .registerRowMapper(BeanMapper.factory(Phone.class, "p"))
-    .reduceRows(LinkedHashMapRowReducer.<Long, Contact> of((map, rowView) -> {
-      Contact contact = map.orElseGet(() -> rowView.getRow(Contact.class));
+    .reduceRows((Map<Long, Contact> map, RowView rowView) -> {
+        Contact current = map.computeIfAbsent(
+            rowView.getColumn("c_id", Long.class),
+            id -> rowView.getRow(Contact.class));
 
-      if (rowView.getColumn("p_id", Long.class) != null) {
-        contact.addPhone(rowView.getRow(Phone.class));
-      }
+        if (rowView.getColumn("p_id", Long.class) != null) {
+            current.addPhone(rowView.getRow(Phone.class));
+        }
     })
     .findFirst();
 ----
