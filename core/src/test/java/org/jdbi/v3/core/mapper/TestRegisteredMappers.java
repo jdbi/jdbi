@@ -22,6 +22,7 @@ import java.util.Optional;
 
 import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.Something;
+import org.jdbi.v3.core.config.ConfigRegistry;
 import org.jdbi.v3.core.generic.GenericType;
 import org.jdbi.v3.core.junit5.H2DatabaseExtension;
 import org.jdbi.v3.core.qualifier.QualifiedType;
@@ -117,14 +118,39 @@ public class TestRegisteredMappers {
     }
 
     @Test
-    public void registerColumnMapperKeepsOpenWildcard() {
+    public void registerColumnMapperMatchesOpenWildcardOfContainer() {
         Jdbi db = h2Extension.getJdbi();
 
-        ColumnMapper<List<? extends CharSequence>> mapper = (rs, col, ctx) -> Arrays.asList(rs.getString(col).split(","));
+        ColumnMapper<List<? extends CharSequence>> mapper = (rs, col, ctx) -> List.of(rs.getString(col).split(","));
         db.registerColumnMapper(new GenericType<List<? extends CharSequence>>() {}, mapper);
 
         assertThat(db.getConfig(ColumnMappers.class).findFor(new GenericType<List<? extends CharSequence>>() {})).contains(mapper);
-        assertThat(db.getConfig(ColumnMappers.class).findFor(new GenericType<List<CharSequence>>() {})).isNotEqualTo(Optional.of(mapper));
+        assertThat(db.getConfig(ColumnMappers.class).findFor(new GenericType<List<CharSequence>>() {})).isEqualTo(Optional.of(mapper));
+    }
+
+    @Test
+    public void registerQualifiedColumnMapperMatchesOpenWildcardOfContainer() {
+        Jdbi db = h2Extension.getJdbi();
+
+        db.registerColumnMapper(QualifiedType.of(new GenericType<List<? extends CharSequence>>() {}).with(Reversed.class),
+            (rs, col, ctx) -> List.of(rs.getString(col).split(",")));
+
+        List<CharSequence> result = db.withHandle(h -> h.createQuery("select 'a,b'")
+                .mapTo(QualifiedType.of(new GenericType<List<CharSequence>>() {}).with(Reversed.class))
+                .one());
+
+        assertThat(result).isEqualTo(List.of("a", "b"));
+    }
+
+    @Test
+    public void registerRowMapperMatchesOpenWildcardOfContainer() {
+        Jdbi db = h2Extension.getJdbi();
+
+        db.registerRowMapper(new GenericType<List<? extends CharSequence>>() {}, (rs, ctx) -> List.of(rs.getString(1).split(",")));
+
+        List<CharSequence> result = db.withHandle(h -> h.createQuery("select 'a,b'").mapTo(new GenericType<List<CharSequence>>() {}).one());
+
+        assertThat(result).isEqualTo(List.of("a", "b"));
     }
 
     static class WildcardListColumnMapper implements ColumnMapper<List<? extends String>> {
@@ -173,5 +199,25 @@ public class TestRegisteredMappers {
         db.registerColumnMapper(new GenericType<List<? extends String>>() {}, second);
 
         assertThat(db.getConfig(ColumnMappers.class).findFor(new GenericType<List<String>>() {}).orElseThrow()).isSameAs(second);
+    }
+
+    @Test
+    public void laterRegistrationWinsAcrossOpenWildcardOfContainer() {
+        GenericType<List<CharSequence>> exactType = new GenericType<>() {};
+        GenericType<List<? extends CharSequence>> wildcardType = new GenericType<>() {};
+        ColumnMapper<List<CharSequence>> exact = (rs, col, ctx) -> List.of("exact");
+        ColumnMapper<List<? extends CharSequence>> wildcard = (rs, col, ctx) -> List.of("wildcard");
+
+        ColumnMappers wildcardLast = new ConfigRegistry().get(ColumnMappers.class)
+            .register(exactType, exact)
+            .register(wildcardType, wildcard);
+        assertThat(wildcardLast.findFor(exactType.getType()).orElseThrow()).isSameAs(wildcard);
+        assertThat(wildcardLast.findFor(wildcardType.getType()).orElseThrow()).isSameAs(wildcard);
+
+        ColumnMappers exactLast = new ConfigRegistry().get(ColumnMappers.class)
+            .register(wildcardType, wildcard)
+            .register(exactType, exact);
+        assertThat(exactLast.findFor(exactType.getType()).orElseThrow()).isSameAs(exact);
+        assertThat(exactLast.findFor(wildcardType.getType()).orElseThrow()).isSameAs(exact);
     }
 }

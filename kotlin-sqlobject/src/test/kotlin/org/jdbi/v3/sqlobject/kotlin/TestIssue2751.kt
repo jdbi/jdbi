@@ -19,10 +19,9 @@ import org.jdbi.v3.core.generic.GenericType
 import org.jdbi.v3.core.kotlin.mapTo
 import org.jdbi.v3.core.kotlin.withHandleUnchecked
 import org.jdbi.v3.core.mapper.ColumnMapper
-import org.jdbi.v3.core.mapper.NoSuchMapperException
+import org.jdbi.v3.core.mapper.RowMapper
 import org.jdbi.v3.core.qualifier.QualifiedType
 import org.jdbi.v3.core.qualifier.Qualifier
-import org.jdbi.v3.core.result.UnableToProduceResultException
 import org.jdbi.v3.core.statement.StatementContext
 import org.jdbi.v3.sqlobject.SingleValue
 import org.jdbi.v3.sqlobject.statement.SqlQuery
@@ -232,7 +231,7 @@ class TestIssue2751 {
         fun stringArrays(): List<Array<String>>
     }
 
-    enum class Lookup { CONSTRUCTOR_PARAMETER, VAR_PROPERTY, SQL_OBJECT_RETURN }
+    enum class Lookup { CONSTRUCTOR_PARAMETER, VAR_PROPERTY, SQL_OBJECT_RETURN, MAP_TO }
 
     enum class Registration { GENERIC_TYPE, SUPPRESSED_WILDCARDS, INFERRED_FROM_MAPPER }
 
@@ -242,8 +241,7 @@ class TestIssue2751 {
         // the GenericType without and with @JvmSuppressWildcards
         val genericTypes: Pair<GenericType<*>, GenericType<*>>,
         val inferred: ColumnMapper<*>,
-        val lookups: Map<Lookup, (Jdbi) -> Any?>,
-        val miss: ((Lookup) -> Any)? = null
+        val lookups: Map<Lookup, (Jdbi) -> Any?>
     ) {
         fun register(jdbi: Jdbi, registration: Registration) {
             when (registration) {
@@ -256,6 +254,10 @@ class TestIssue2751 {
 
     private fun <T : Any> mapRow(jdbi: Jdbi, type: KClass<T>): T = jdbi.withHandleUnchecked { handle ->
         handle.createQuery("SELECT id, name FROM something WHERE id = 1").mapTo(type.java).one()
+    }
+
+    private inline fun <reified T : Any> mapName(jdbi: Jdbi): T = jdbi.withHandleUnchecked { handle ->
+        handle.createQuery(NAME_QUERY).mapTo<T>().one()
     }
 
     private fun dao(jdbi: Jdbi) = jdbi.onDemand(ListDao::class.java)
@@ -272,9 +274,9 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, TagCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, TagVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).tags() }
-            ),
-            ::noMapperFound
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).tags() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<Tag>>(jdbi) }
+            )
         )
     }
 
@@ -290,9 +292,9 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, ShapeCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, ShapeVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).shapes() }
-            ),
-            ::noMapperFound
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).shapes() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<Shape>>(jdbi) }
+            )
         )
     }
 
@@ -308,9 +310,9 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, MoodCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, MoodVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).moods() }
-            ),
-            { UnableToProduceResultException::class }
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).moods() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<Mood>>(jdbi) }
+            )
         )
     }
 
@@ -326,9 +328,9 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, NestedCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, NestedVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).nested() }
-            ),
-            { lookup -> if (lookup == Lookup.CONSTRUCTOR_PARAMETER) IllegalArgumentException::class else listOf(listOf("red")) }
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).nested() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<List<String>>>(jdbi) }
+            )
         )
     }
 
@@ -344,7 +346,8 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, CodeCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, CodeVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).codes() }
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).codes() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<Code>>(jdbi) }
             )
         )
     }
@@ -361,7 +364,8 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, ColorCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, ColorVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).colors() }
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).colors() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<Color>>(jdbi) }
             )
         )
     }
@@ -378,7 +382,8 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, StringCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, StringVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).strings() }
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).strings() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<String>>(jdbi) }
             )
         )
     }
@@ -395,7 +400,8 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, IntArrayCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, IntArrayVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).intArrays() }
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).intArrays() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<IntArray>>(jdbi) }
             )
         )
     }
@@ -412,24 +418,16 @@ class TestIssue2751 {
             mapOf(
                 Lookup.CONSTRUCTOR_PARAMETER to { jdbi -> mapRow(jdbi, StringArrayCtor::class).name },
                 Lookup.VAR_PROPERTY to { jdbi -> mapRow(jdbi, StringArrayVar::class).name },
-                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).stringArrays() }
+                Lookup.SQL_OBJECT_RETURN to { jdbi -> dao(jdbi).stringArrays() },
+                Lookup.MAP_TO to { jdbi -> mapName<List<Array<String>>>(jdbi) }
             )
         )
     }
 
     private fun cases() = listOf(tagCase(), shapeCase(), moodCase(), nestedCase(), codeCase(), colorCase(), stringCase(), intArrayCase(), stringArrayCase())
 
-    private fun expectMatch(case: Case, registration: Registration, lookup: Lookup): Boolean {
-        val suppressed = registration == Registration.SUPPRESSED_WILDCARDS
-        return case.miss == null || suppressed == (lookup != Lookup.CONSTRUCTOR_PARAMETER)
-    }
-
     /**
      * The mappers return a sentinel that the database row can not produce, so a match proves the registered mapper ran.
-     * A miss either fails or lets a built-in mapper answer: the enum mapper fails on the row, and the SQL array mapper
-     * returns the row as a nested list without an error.
-     * Kotlin keeps the wildcard on an open element type in a parameter signature but never writes one into a return type,
-     * so for an open element type the matching registration depends on the lookup path.
      */
     @TestFactory
     fun testGenericTypeRegistrationMatrix(): List<DynamicTest> {
@@ -438,32 +436,62 @@ class TestIssue2751 {
         return cases().flatMap { case ->
             Registration.entries.flatMap { registration ->
                 Lookup.entries.map { lookup ->
-                    val match = expectMatch(case, registration, lookup)
-                    DynamicTest.dynamicTest("${case.name}, $registration, $lookup, matches: $match") {
+                    DynamicTest.dynamicTest("${case.name}, $registration, $lookup") {
                         val jdbi = Jdbi.create(h2Extension.url).installPlugin(KotlinSqlObjectPlugin())
                         case.register(jdbi, registration)
-                        val result = runCatching { case.lookups.getValue(lookup)(jdbi) }
-                        if (match) {
-                            assertThat(result.getOrThrow()).isEqualTo(case.sentinel)
-                        } else {
-                            when (val expected = case.miss!!(lookup)) {
-                                IllegalArgumentException::class ->
-                                    assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
-                                        .hasMessageContaining("Could not find column mapper")
-                                is KClass<*> -> assertThat(result.exceptionOrNull()).isInstanceOf(expected.java)
-                                else -> assertThat(result.getOrThrow()).isEqualTo(expected)
-                            }
-                        }
+                        assertThat(case.lookups.getValue(lookup)(jdbi)).isEqualTo(case.sentinel)
                     }
                 }
             }
         }
     }
 
+    @Test
+    fun testElementMapperOfOpenType() {
+        val sentinel = TagImpl("sentinel")
+        // without the Kotlin plugin, whose KotlinMapper row mapper takes precedence over a column mapper
+        val jdbi = Jdbi.create(h2Extension.url)
+        jdbi.registerColumnMapper(Tag::class.java, ColumnMapper { _, _, _ -> sentinel })
+        jdbi.useHandle<Exception> { handle -> handle.execute("INSERT INTO something(id, name) VALUES(1, 'red')") }
+
+        jdbi.useHandle<Exception> { handle ->
+            assertThat(handle.createQuery("SELECT array['red']").mapTo(object : GenericType<List<Tag>>() {}).one()).containsExactly(sentinel)
+            assertThat(handle.createQuery(NAME_QUERY).collectInto(object : GenericType<List<Tag>>() {})).containsExactly(sentinel)
+        }
+    }
+
+    class Page<out T>
+
+    interface PageDao {
+        @SqlQuery(NAME_QUERY)
+        fun page(): Page<Tag>
+    }
+
+    @Test
+    fun testSuppressedWildcardsOfOtherGenericType() {
+        val sentinel = Page<Tag>()
+        val jdbi = h2Extension.jdbi
+        jdbi.registerRowMapper(object : GenericType<Page<@JvmSuppressWildcards Tag>>() {}, RowMapper { _, _ -> sentinel })
+        jdbi.useHandle<Exception> { handle -> handle.execute("INSERT INTO something(id, name) VALUES(1, 'red')") }
+
+        assertThat(mapName<Page<Tag>>(jdbi)).isSameAs(sentinel)
+        assertThat(jdbi.onDemand(PageDao::class.java).page()).isSameAs(sentinel)
+    }
+
+    class PagesCtor(val name: List<Page<Tag>>)
+
+    @Test
+    fun testSuppressedWildcardsOfOtherGenericTypeInContainer() {
+        val sentinel = listOf(Page<Tag>())
+        val jdbi = h2Extension.jdbi
+        jdbi.registerColumnMapper(object : GenericType<List<Page<@JvmSuppressWildcards Tag>>>() {}, ColumnMapper { _, _, _ -> sentinel })
+        jdbi.useHandle<Exception> { handle -> handle.execute("INSERT INTO something(id, name) VALUES(1, 'red')") }
+
+        assertThat(mapName<List<Page<Tag>>>(jdbi)).isSameAs(sentinel)
+        assertThat(mapRow(jdbi, PagesCtor::class).name).isSameAs(sentinel)
+    }
+
     companion object {
         const val NAME_QUERY = "SELECT name FROM something WHERE id = 1"
     }
 }
-
-private fun noMapperFound(lookup: TestIssue2751.Lookup) =
-    if (lookup == TestIssue2751.Lookup.SQL_OBJECT_RETURN) NoSuchMapperException::class else IllegalArgumentException::class
